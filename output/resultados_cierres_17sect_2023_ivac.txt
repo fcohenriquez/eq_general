@@ -1,0 +1,122 @@
+MEGC-Chile - Evaluacion de cierres alternativos
+Generado: 2026-12-10 16:42:52 -03
+Modelo  : CGE Chile (17sect_2023_ivac), anio base 2023
+SAM     : ../data/sam_2023_17sect_cmg_trab_inst_cft_tesp.csv
+
+==========================================================================================
+CIERRES ALTERNATIVOS: replica del equilibrio base
+==========================================================================================
+Cada cierre se resuelve sin choque desde el equilibrio base calibrado con el cierre vigente.
+desvio_rel_max = maximo desvio relativo de las variables respecto de la base (tolerancia 1e-04).
+Los indices de ajuste (s_adj, g_adj, tr_adj, inv_adj) deben valer 1.
+
+Reglas:
+  sw_joh = 0: inversion determinada por el ahorro; 1: Johansen (inversion real fija, ahorro de hogares endogeno).
+  sw_g   = 1: ahorro publico real fijo; el consumo del gobierno en volumen se ajusta (g_adj).
+  sw_tr  = 1: ahorro publico real fijo; las transferencias reales a hogares se ajustan (tr_adj).
+  sw_g = sw_tr = 0: tasas, gasto y transferencias reales fijos; ahorro publico residual.
+
+cierre                      sw_joh   sw_g   sw_tr   desvio_rel_max   s_adj   g_adj   tr_adj   inv_adj  replica_base 
+-------------------------  -------  -----  ------  ---------------  ------  ------  -------  --------  -------------
+vigente                          0      0       0         1.51e-05       1       1        1         1  TRUE         
+johansen                         1      0       0         1.51e-05       1       1        1         1  TRUE         
+gasto_endogeno                   0      1       0         1.51e-05       1       1        1         1  TRUE         
+transferencias_endogenas         0      0       1         1.51e-05       1       1        1         1  TRUE         
+johansen_gasto_endogeno          1      1       0         1.51e-05       1       1        1         1  TRUE         
+
+==========================================================================================
+CIERRES ALTERNATIVOS: choque IVA
+==========================================================================================
+Recaudacion y efectos en pp del PIB nominal base; actividad en %.
+dTax_pp     = variacion total de la recaudacion = ef_tasa_pp + ef_base_pp + ef_precio_pp.
+pct_erosion = -(ef_base + ef_precio) / ef_tasa (%).
+dSAVg_pp    = variacion del ahorro publico (~0 en los cierres con ahorro publico real fijo).
+dTRGOV_pp, dG_pp = variacion de las transferencias y del gasto del gobierno (destino de la recaudacion).
+d_brecha_BdP debe ser ~0 (ley de Walras).
+
+Recaudacion:
+cierre                      dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp
+-------------------------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------
+vigente                      0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889          43.4785          0
+johansen                     0.2396       0.4409      -0.1065        -0.0948       45.6654    24.1564      21.5090          46.5051          0
+gasto_endogeno               0.2225       0.4407      -0.1204        -0.0979       49.5220    27.3175      22.2045          46.9377          0
+transferencias_endogenas     0.2483       0.4411      -0.0978        -0.0949       43.6965    22.1800      21.5165          48.6148          0
+johansen_gasto_endogeno      0.2106       0.4405      -0.1322        -0.0976       52.1789    30.0200      22.1589          44.6152          0
+
+Variacion de la recaudacion por instrumento (pp del PIB base):
+cierre                      dVAT_pp   dVAT_hog_pp   dVAT_gob_pp   dVAT_inv_pp   dVAT_int_pp   dTADIC_pp   dFIRMTAX_pp   dPITAX_pp   dTIA_pp   dTPROD_pp   dTESP_pp   dTARANCEL_pp
+-------------------------  --------  ------------  ------------  ------------  ------------  ----------  ------------  ----------  --------  ----------  ---------  -------------
+vigente                      0.3245        0.2166        0.0071        0.0332        0.0677     -0.0034       -0.0474     -0.0154   -0.0088     -0.0127    -0.0106        -0.0022
+johansen                     0.3366        0.2313        0.0071        0.0297        0.0685     -0.0029       -0.0474     -0.0153   -0.0088     -0.0115    -0.0088        -0.0022
+gasto_endogeno               0.3292        0.2197        0.0094        0.0267        0.0735     -0.0033       -0.0530     -0.0145   -0.0099     -0.0126    -0.0109        -0.0027
+transferencias_endogenas     0.3434        0.2398        0.0072        0.0276        0.0689     -0.0026       -0.0474     -0.0153   -0.0088     -0.0108    -0.0078        -0.0023
+johansen_gasto_endogeno      0.3197        0.2081        0.0093        0.0296        0.0727     -0.0036       -0.0527     -0.0146   -0.0098     -0.0136    -0.0122        -0.0026
+
+Uso de la recaudacion y ajuste del cierre:
+cierre                      dSAVg_pp   dTRGOV_pp       dG_pp      s_adj      g_adj     tr_adj    inv_adj   d_brecha_BdP
+-------------------------  ---------  ----------  ----------  ---------  ---------  ---------  ---------  -------------
+vigente                     0.223102    0.000000   -0.057092   1.000000   1.000000   1.000000   1.005173         -4e-06
+johansen                    0.235371    0.000000   -0.056789   0.973932   1.000000   1.000000   1.000000         -4e-06
+gasto_endogeno              0.000000    0.000000    0.162655   1.000000   1.013765   1.000000   0.995606         -4e-06
+transferencias_endogenas    0.000000    0.242407   -0.056658   1.000000   1.000000   1.471409   0.996933         -4e-06
+johansen_gasto_endogeno     0.000000    0.000000    0.153104   1.020087   1.013182   1.000000   1.000000         -4e-06
+
+Actividad (%):
+cierre                      dPIB_real   dC_real   dI_real   dG_real
+-------------------------  ----------  --------  --------  --------
+vigente                       -0.4047   -0.8408    0.5173    0.0000
+johansen                      -0.3906   -0.6087    0.0000    0.0000
+gasto_endogeno                -0.4026   -0.7937   -0.4394    1.3765
+transferencias_endogenas      -0.3825   -0.4758   -0.3067    0.0000
+johansen_gasto_endogeno       -0.4137   -0.9747    0.0000    1.3182
+
+==========================================================================================
+CIERRES ALTERNATIVOS: choque IDPC
+==========================================================================================
+Recaudacion y efectos en pp del PIB nominal base; actividad en %.
+dTax_pp     = variacion total de la recaudacion = ef_tasa_pp + ef_base_pp + ef_precio_pp.
+pct_erosion = -(ef_base + ef_precio) / ef_tasa (%).
+dSAVg_pp    = variacion del ahorro publico (~0 en los cierres con ahorro publico real fijo).
+dTRGOV_pp, dG_pp = variacion de las transferencias y del gasto del gobierno (destino de la recaudacion).
+d_brecha_BdP debe ser ~0 (ley de Walras).
+
+Recaudacion:
+cierre                      dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp
+-------------------------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------
+vigente                     -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144          71.5366          0
+johansen                    -0.1291      -0.1617       0.0348        -0.0021       20.1832    21.4937      -1.3105          70.8765          0
+gasto_endogeno              -0.1274      -0.1617       0.0350        -0.0007       21.2018    21.6203      -0.4185          68.0813          0
+transferencias_endogenas    -0.1391      -0.1617       0.0246        -0.0020       13.9711    15.2376      -1.2665          58.9099          0
+johansen_gasto_endogeno     -0.1166      -0.1617       0.0460        -0.0009       27.9062    28.4527      -0.5465          75.9565          0
+
+Variacion de la recaudacion por instrumento (pp del PIB base):
+cierre                      dVAT_pp   dVAT_hog_pp   dVAT_gob_pp   dVAT_inv_pp   dVAT_int_pp   dTADIC_pp   dFIRMTAX_pp   dPITAX_pp   dTIA_pp   dTPROD_pp   dTESP_pp   dTARANCEL_pp
+-------------------------  --------  ------------  ------------  ------------  ------------  ----------  ------------  ----------  --------  ----------  ---------  -------------
+vigente                      0.0116        0.0107         0e+00       -0.0002        0.0011       4e-04       -0.1541      0.0032    0.0060      0.0023     0.0021          2e-04
+johansen                     0.0110        0.0099         0e+00        0.0000        0.0010       3e-04       -0.1541      0.0032    0.0060      0.0022     0.0020          2e-04
+gasto_endogeno               0.0096        0.0093        -1e-03        0.0027       -0.0015       3e-04       -0.1515      0.0028    0.0065      0.0022     0.0023          4e-04
+transferencias_endogenas     0.0033        0.0004         0e+00        0.0023        0.0006       0e+00       -0.1541      0.0032    0.0060      0.0014     0.0009          2e-04
+johansen_gasto_endogeno      0.0182        0.0198        -9e-04        0.0000       -0.0007       6e-04       -0.1518      0.0028    0.0065      0.0031     0.0035          4e-04
+
+Uso de la recaudacion y ajuste del cierre:
+cierre                       dSAVg_pp   dTRGOV_pp       dG_pp      s_adj      g_adj     tr_adj    inv_adj   d_brecha_BdP
+-------------------------  ----------  ----------  ----------  ---------  ---------  ---------  ---------  -------------
+vigente                     -0.103660    0.000000    0.005673   1.000000   1.000000   1.000000   0.999724         -4e-06
+johansen                    -0.104293    0.000000    0.005657   1.001379   1.000000   1.000000   1.000000         -4e-06
+gasto_endogeno               0.000000    0.000000   -0.096390   1.000000   0.993626   1.000000   1.004153         -4e-06
+transferencias_endogenas     0.000000   -0.112302    0.005474   1.000000   1.000000   0.781607   1.003538         -4e-06
+johansen_gasto_endogeno      0.000000    0.000000   -0.087629   0.981114   0.994160   1.000000   1.000000         -4e-06
+
+Actividad (%):
+cierre                      dPIB_real   dC_real   dI_real   dG_real
+-------------------------  ----------  --------  --------  --------
+vigente                        0.1360    0.1753   -0.0276    0.0000
+johansen                       0.1353    0.1629    0.0000    0.0000
+gasto_endogeno                 0.1351    0.1535    0.4153   -0.6374
+transferencias_endogenas       0.1257    0.0063    0.3538    0.0000
+johansen_gasto_endogeno        0.1456    0.3251    0.0000   -0.5840
+
+==========================================================================================
+CIERRES ALTERNATIVOS: errores de solucion
+==========================================================================================
+Sin errores.

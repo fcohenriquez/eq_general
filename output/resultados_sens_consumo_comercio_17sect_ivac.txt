@@ -1,0 +1,773 @@
+MEGC-Chile - Sensibilidad a las elasticidades de consumo y de comercio exterior
+==========================================================================================
+Generado            : 2026-12-10 17:00:22 -03
+Modelo              : CGE Chile (17sect_2023_ivac), anio base 2023
+Calibracion vigente : omega (resto) = 1.50, sigma_sup = 0.40, sigma_comb = 0.20, sigma_q = 2.00, sigma_t = 1.50
+Elasticidades evaluadas: omega, sigma_sup, sigma_comb, sigma_q, sigma_t
+Grilla omega        : 0.5, 0.8, 1.2, 1.5, 2
+Grilla sigma_sup    : 0.3, 0.4, 0.5
+Grilla sigma_comb   : 0.1, 0.2, 0.3
+Grilla sigma_q      : 1.4, 2, 2.9, 3.8
+Grilla sigma_t      : 0.6, 1, 1.5, 3
+
+Utilidad: CES anidada en forma de participaciones calibradas; las elasticidades se varian sin
+recalibrar (th, dst y u_bar no dependen de ellas). Comercio: en cada punto se recalculan delta_m,
+aq, gamma_e y at. desvio_base mide la distancia de esa base a la base vigente (debe ser ~0).
+dexr en %; recaudacion y efectos en pp del PIB nominal base; dR_X_pp = variacion por impuesto.
+dTax_pp = ef_tasa_pp + ef_base_pp + ef_precio_pp (descomposicion exacta).
+pct_erosion = -(ef_base + ef_precio) / ef_tasa (%): erosion en alzas, compensacion en rebajas.
+Cada choque se presenta por separado.
+
+1) CONTROL: base y choque nulo con elasticidades de la utilidad distintas de las calibradas.
+   res_ini, desvio_base, desvio_nulo y dTax_nulo_pp deben ser ~0.
+
+parametro     valor     res_ini   desvio_base   desvio_nulo   dTax_nulo_pp
+-----------  ------  ----------  ------------  ------------  -------------
+omega           0.5   2.206e-05             0             0              0
+omega           0.8   2.206e-05             0             0              0
+omega           1.2   2.206e-05             0             0              0
+omega           2.0   2.206e-05             0             0              0
+sigma_sup       0.3   2.206e-05             0             0              0
+sigma_sup       0.5   2.206e-05             0             0              0
+sigma_comb      0.1   2.206e-05             0             0              0
+sigma_comb      0.3   2.206e-05             0             0              0
+
+   CONTROL SUPERADO: la base con elasticidades alternativas replica la SAM y un choque nulo
+   la devuelve intacta. Los resultados de consumo son validos.
+
+==========================================================================================
+A) ANALISIS DE CONSUMO: elasticidades de la utilidad anidada
+==========================================================================================
+
+A.1) Elasticidad precio propia no compensada implicita en la CES anidada:
+     e_ii = -sigma_n (1 - s_i|n) - sigma_sup s_i|n (1 - S_n) - s_i
+     (nidos: tabaco con sigma_sup; combustibles con sigma_comb; resto con omega).
+
+     Variacion de omega (resto de las elasticidades calibradas):
+producto              nido            participacion_gasto   e_omega_0.50   e_omega_0.80   e_omega_1.20   e_omega_1.50   e_omega_2.00
+--------------------  -------------  --------------------  -------------  -------------  -------------  -------------  -------------
+prod_Agri             resto                        0.0451        -0.5224        -0.8083        -1.1895        -1.4754        -1.9519
+prod_Beb_alc          resto                        0.0226        -0.5112        -0.8041        -1.1947        -1.4877        -1.9759
+prod_Beb_noalc        resto                        0.0289        -0.5143        -0.8053        -1.1933        -1.4843        -1.9692
+prod_Tabaco           tabaco                       0.0087        -0.4052        -0.4052        -0.4052        -0.4052        -0.4052
+prod_Diesel           combustibles                 0.0042        -0.2296        -0.2296        -0.2296        -0.2296        -0.2296
+prod_Gasolinas        combustibles                 0.0184        -0.3291        -0.3291        -0.3291        -0.3291        -0.3291
+prod_Otros_comb       combustibles                 0.0085        -0.2599        -0.2599        -0.2599        -0.2599        -0.2599
+prod_Manu_resto       resto                        0.3493        -0.6732        -0.8641        -1.1186        -1.3094        -1.6275
+prod_elect_agua_gas   resto                        0.0283        -0.5140        -0.8052        -1.1934        -1.4846        -1.9699
+prod_com_hot_rest     resto                        0.0721        -0.5357        -0.8132        -1.1832        -1.4607        -1.9231
+prod_trans_comu_inf   resto                        0.0874        -0.5433        -0.8160        -1.1796        -1.4523        -1.9068
+prod_int_fin          resto                        0.0517        -0.5256        -0.8095        -1.1880        -1.4718        -1.9449
+prod_inmo_viv         resto                        0.1192        -0.5591        -0.8219        -1.1722        -1.4350        -1.8729
+prod_serv_emp         resto                        0.0210        -0.5104        -0.8039        -1.1951        -1.4885        -1.9776
+prod_serv_pers        resto                        0.1311        -0.5650        -0.8241        -1.1694        -1.4285        -1.8602
+prod_adm_pub          resto                        0.0015        -0.5007        -0.8003        -1.1997        -1.4992        -1.9984
+prod_otros            resto                        0.0021        -0.5010        -0.8004        -1.1995        -1.4988        -1.9978
+
+     Variacion de sigma_sup (resto de las elasticidades calibradas):
+producto              nido            participacion_gasto   e_sigma_sup_0.30   e_sigma_sup_0.40   e_sigma_sup_0.50
+--------------------  -------------  --------------------  -----------------  -----------------  -----------------
+prod_Agri             resto                        0.0451            -1.4752            -1.4754            -1.4756
+prod_Beb_alc          resto                        0.0226            -1.4876            -1.4877            -1.4878
+prod_Beb_noalc        resto                        0.0289            -1.4841            -1.4843            -1.4844
+prod_Tabaco           tabaco                       0.0087            -0.3061            -0.4052            -0.5043
+prod_Diesel           combustibles                 0.0042            -0.2165            -0.2296            -0.2428
+prod_Gasolinas        combustibles                 0.0184            -0.2719            -0.3291            -0.3863
+prod_Otros_comb       combustibles                 0.0085            -0.2334            -0.2599            -0.2865
+prod_Manu_resto       resto                        0.3493            -1.3080            -1.3094            -1.3109
+prod_elect_agua_gas   resto                        0.0283            -1.4845            -1.4846            -1.4847
+prod_com_hot_rest     resto                        0.0721            -1.4604            -1.4607            -1.4610
+prod_trans_comu_inf   resto                        0.0874            -1.4520            -1.4523            -1.4527
+prod_int_fin          resto                        0.0517            -1.4716            -1.4718            -1.4720
+prod_inmo_viv         resto                        0.1192            -1.4345            -1.4350            -1.4355
+prod_serv_emp         resto                        0.0210            -1.4884            -1.4885            -1.4886
+prod_serv_pers        resto                        0.1311            -1.4279            -1.4285            -1.4290
+prod_adm_pub          resto                        0.0015            -1.4992            -1.4992            -1.4992
+prod_otros            resto                        0.0021            -1.4988            -1.4988            -1.4989
+
+     Variacion de sigma_comb (resto de las elasticidades calibradas):
+producto              nido            participacion_gasto   e_sigma_comb_0.10   e_sigma_comb_0.20   e_sigma_comb_0.30
+--------------------  -------------  --------------------  ------------------  ------------------  ------------------
+prod_Agri             resto                        0.0451             -1.4754             -1.4754             -1.4754
+prod_Beb_alc          resto                        0.0226             -1.4877             -1.4877             -1.4877
+prod_Beb_noalc        resto                        0.0289             -1.4843             -1.4843             -1.4843
+prod_Tabaco           tabaco                       0.0087             -0.4052             -0.4052             -0.4052
+prod_Diesel           combustibles                 0.0042             -0.1432             -0.2296             -0.3161
+prod_Gasolinas        combustibles                 0.0184             -0.2881             -0.3291             -0.3700
+prod_Otros_comb       combustibles                 0.0085             -0.1874             -0.2599             -0.3325
+prod_Manu_resto       resto                        0.3493             -1.3094             -1.3094             -1.3094
+prod_elect_agua_gas   resto                        0.0283             -1.4846             -1.4846             -1.4846
+prod_com_hot_rest     resto                        0.0721             -1.4607             -1.4607             -1.4607
+prod_trans_comu_inf   resto                        0.0874             -1.4523             -1.4523             -1.4523
+prod_int_fin          resto                        0.0517             -1.4718             -1.4718             -1.4718
+prod_inmo_viv         resto                        0.1192             -1.4350             -1.4350             -1.4350
+prod_serv_emp         resto                        0.0210             -1.4885             -1.4885             -1.4885
+prod_serv_pers        resto                        0.1311             -1.4285             -1.4285             -1.4285
+prod_adm_pub          resto                        0.0015             -1.4992             -1.4992             -1.4992
+prod_otros            resto                        0.0021             -1.4988             -1.4988             -1.4988
+
+A.2) Indicadores recaudatorios por valor de cada elasticidad (resto calibrado).
+     En la rebaja del IDPC, la erosion total corresponde a la compensacion de la perdida mecanica.
+
+     omega:
+choque   indicador               omega_0.50   omega_0.80   omega_1.20   omega_1.50   omega_2.00
+-------  ---------------------  -----------  -----------  -----------  -----------  -----------
+IDPC     Variacion total (pp)       -0.1287      -0.1285      -0.1284      -0.1283      -0.1281
+IDPC     Efecto base (pp)            0.0353       0.0354       0.0355       0.0356       0.0356
+IDPC     Efecto precio (pp)         -0.0023      -0.0022      -0.0022      -0.0021      -0.0021
+IDPC     Erosion total (%)          20.3792      20.5091      20.6166      20.6762      20.7563
+IVA      Variacion total (pp)        0.2336       0.2305       0.2268       0.2241       0.2199
+IVA      Efecto base (pp)           -0.1129      -0.1157      -0.1192      -0.1218      -0.1260
+IVA      Efecto precio (pp)         -0.0944      -0.0946      -0.0947      -0.0947      -0.0947
+IVA      Erosion total (%)          47.0143      47.7107      48.5391      49.1294      50.0861
+PIT      Variacion total (pp)        0.1511       0.1508       0.1506       0.1505       0.1505
+PIT      Efecto base (pp)           -0.0290      -0.0292      -0.0294      -0.0294      -0.0295
+PIT      Efecto precio (pp)         -0.0009      -0.0010      -0.0010      -0.0010      -0.0011
+PIT      Erosion total (%)          16.5333      16.6928      16.7903      16.8283      16.8622
+TESP     Variacion total (pp)        0.0540       0.0539       0.0538       0.0538       0.0537
+TESP     Efecto base (pp)           -0.0291      -0.0292      -0.0292      -0.0293      -0.0293
+TESP     Efecto precio (pp)         -0.0101      -0.0101      -0.0101      -0.0101      -0.0101
+TESP     Erosion total (%)          42.0264      42.1272      42.2150      42.2662      42.3383
+
+     sigma_sup:
+choque   indicador               sigma_sup_0.30   sigma_sup_0.40   sigma_sup_0.50
+-------  ---------------------  ---------------  ---------------  ---------------
+IDPC     Variacion total (pp)           -0.1283          -0.1283          -0.1283
+IDPC     Efecto base (pp)                0.0356           0.0356           0.0356
+IDPC     Efecto precio (pp)             -0.0021          -0.0021          -0.0021
+IDPC     Erosion total (%)              20.6715          20.6762          20.6808
+IVA      Variacion total (pp)            0.2246           0.2241           0.2237
+IVA      Efecto base (pp)               -0.1213          -0.1218          -0.1222
+IVA      Efecto precio (pp)             -0.0947          -0.0947          -0.0947
+IVA      Erosion total (%)              49.0267          49.1294          49.2319
+PIT      Variacion total (pp)            0.1505           0.1505           0.1505
+PIT      Efecto base (pp)               -0.0294          -0.0294          -0.0294
+PIT      Efecto precio (pp)             -0.0010          -0.0010          -0.0010
+PIT      Erosion total (%)              16.8287          16.8283          16.8279
+TESP     Variacion total (pp)            0.0548           0.0538           0.0528
+TESP     Efecto base (pp)               -0.0284          -0.0293          -0.0302
+TESP     Efecto precio (pp)             -0.0101          -0.0101          -0.0102
+TESP     Erosion total (%)              41.2524          42.2662          43.2708
+
+     sigma_comb:
+choque   indicador               sigma_comb_0.10   sigma_comb_0.20   sigma_comb_0.30
+-------  ---------------------  ----------------  ----------------  ----------------
+IDPC     Variacion total (pp)            -0.1283           -0.1283           -0.1283
+IDPC     Efecto base (pp)                 0.0356            0.0356            0.0356
+IDPC     Efecto precio (pp)              -0.0021           -0.0021           -0.0021
+IDPC     Erosion total (%)               20.6751           20.6762           20.6772
+IVA      Variacion total (pp)             0.2241            0.2241            0.2241
+IVA      Efecto base (pp)                -0.1218           -0.1218           -0.1218
+IVA      Efecto precio (pp)              -0.0947           -0.0947           -0.0947
+IVA      Erosion total (%)               49.1286           49.1294           49.1303
+PIT      Variacion total (pp)             0.1505            0.1505            0.1505
+PIT      Efecto base (pp)                -0.0294           -0.0294           -0.0294
+PIT      Efecto precio (pp)              -0.0010           -0.0010           -0.0010
+PIT      Erosion total (%)               16.8300           16.8283           16.8267
+TESP     Variacion total (pp)             0.0541            0.0538            0.0534
+TESP     Efecto base (pp)                -0.0289           -0.0293           -0.0296
+TESP     Efecto precio (pp)              -0.0101           -0.0101           -0.0101
+TESP     Erosion total (%)               41.9005           42.2662           42.6283
+
+A.3) Detalle por choque
+
+Choque IDPC - variacion de omega (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IDPC        0.5         0.4          0.2         2       1.5  si        -0.1287      -0.1617       0.0353        -0.0023       20.3792    21.8150      -1.4358      0.0117       0.0021            2e-04         -0.1544        0.0021
+IDPC        0.8         0.4          0.2         2       1.5  si        -0.1285      -0.1617       0.0354        -0.0022       20.5091    21.8940      -1.3849      0.0117       0.0021            2e-04         -0.1543        0.0021
+IDPC        1.2         0.4          0.2         2       1.5  si        -0.1284      -0.1617       0.0355        -0.0022       20.6166    21.9569      -1.3404      0.0117       0.0021            2e-04         -0.1542        0.0022
+IDPC        1.5         0.4          0.2         2       1.5  si        -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144      0.0116       0.0021            2e-04         -0.1541        0.0023
+IDPC        2.0         0.4          0.2         2       1.5  si        -0.1281      -0.1617       0.0356        -0.0021       20.7563    22.0343      -1.2780      0.0116       0.0021            2e-04         -0.1540        0.0023
+
+Choque IDPC - variacion de omega, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IDPC        0.5         0.4          0.2         2       1.5             0   -0.0218   -0.1287      -0.1617       0.0353        -0.0023       20.3792    21.8150      -1.4358          71.6460          0      0.0117       0.0021            2e-04         -0.1544        0.0021  si     
+IDPC        0.8         0.4          0.2         2       1.5             0   -0.0211   -0.1285      -0.1617       0.0354        -0.0022       20.5091    21.8940      -1.3849          71.6162          0      0.0117       0.0021            2e-04         -0.1543        0.0021  si     
+IDPC        1.2         0.4          0.2         2       1.5             0   -0.0204   -0.1284      -0.1617       0.0355        -0.0022       20.6166    21.9569      -1.3404          71.5713          0      0.0117       0.0021            2e-04         -0.1542        0.0022  si     
+IDPC        1.5         0.4          0.2         2       1.5             0   -0.0201   -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144          71.5366          0      0.0116       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        2.0         0.4          0.2         2       1.5             0   -0.0195   -0.1281      -0.1617       0.0356        -0.0021       20.7563    22.0343      -1.2780          71.4786          0      0.0116       0.0021            2e-04         -0.1540        0.0023  si     
+
+Choque IVA - variacion de omega (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IVA         0.5         0.4          0.2         2       1.5  si         0.2336       0.4409      -0.1129        -0.0944       47.0143    25.5995      21.4148      0.3346      -0.0103          -0.0019         -0.0472       -0.0148
+IVA         0.8         0.4          0.2         2       1.5  si         0.2305       0.4408      -0.1157        -0.0946       47.7107    26.2521      21.4585      0.3315      -0.0104          -0.0020         -0.0473       -0.0142
+IVA         1.2         0.4          0.2         2       1.5  si         0.2268       0.4407      -0.1192        -0.0947       48.5391    27.0571      21.4820      0.3275      -0.0105          -0.0021         -0.0474       -0.0134
+IVA         1.5         0.4          0.2         2       1.5  si         0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889      0.3245      -0.0106          -0.0022         -0.0474       -0.0127
+IVA         2.0         0.4          0.2         2       1.5  si         0.2199       0.4405      -0.1260        -0.0947       50.0861    28.5947      21.4913      0.3196      -0.0107          -0.0023         -0.0473       -0.0116
+
+Choque IVA - variacion de omega, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IVA         0.5         0.4          0.2         2       1.5             0   -0.5801    0.2336       0.4409      -0.1129        -0.0944       47.0143    25.5995      21.4148          47.6785          0      0.3346      -0.0103          -0.0019         -0.0472       -0.0148  si     
+IVA         0.8         0.4          0.2         2       1.5             0   -0.5815    0.2305       0.4408      -0.1157        -0.0946       47.7107    26.2521      21.4585          46.3782          0      0.3315      -0.0104          -0.0020         -0.0473       -0.0142  si     
+IVA         1.2         0.4          0.2         2       1.5             0   -0.5822    0.2268       0.4407      -0.1192        -0.0947       48.5391    27.0571      21.4820          44.6927          0      0.3275      -0.0105          -0.0021         -0.0474       -0.0134  si     
+IVA         1.5         0.4          0.2         2       1.5             0   -0.5823    0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889          43.4785          0      0.3245      -0.0106          -0.0022         -0.0474       -0.0127  si     
+IVA         2.0         0.4          0.2         2       1.5             0   -0.5821    0.2199       0.4405      -0.1260        -0.0947       50.0861    28.5947      21.4913          41.5541          0      0.3196      -0.0107          -0.0023         -0.0473       -0.0116  si     
+
+Choque PIT - variacion de omega (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+PIT         0.5         0.4          0.2         2       1.5  si         0.1511        0.181      -0.0290        -0.0009       16.5333    16.0461       0.4872     -0.0179      -0.0028           -1e-04         -0.0046       -0.0025
+PIT         0.8         0.4          0.2         2       1.5  si         0.1508        0.181      -0.0292        -0.0010       16.6928    16.1529       0.5400     -0.0180      -0.0028           -2e-04         -0.0046       -0.0025
+PIT         1.2         0.4          0.2         2       1.5  si         0.1506        0.181      -0.0294        -0.0010       16.7903    16.2207       0.5696     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.2         2       1.5  si         0.1505        0.181      -0.0294        -0.0010       16.8283    16.2488       0.5795     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+PIT         2.0         0.4          0.2         2       1.5  si         0.1505        0.181      -0.0295        -0.0011       16.8622    16.2766       0.5856     -0.0182      -0.0029           -2e-04         -0.0047       -0.0025
+
+Choque PIT - variacion de omega, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+PIT         0.5         0.4          0.2         2       1.5             0   -0.0087    0.1511        0.181      -0.0290        -0.0009       16.5333    16.0461       0.4872          96.4413          0     -0.0179      -0.0028           -1e-04         -0.0046       -0.0025  si     
+PIT         0.8         0.4          0.2         2       1.5             0   -0.0095    0.1508        0.181      -0.0292        -0.0010       16.6928    16.1529       0.5400          96.4133          0     -0.0180      -0.0028           -2e-04         -0.0046       -0.0025  si     
+PIT         1.2         0.4          0.2         2       1.5             0   -0.0100    0.1506        0.181      -0.0294        -0.0010       16.7903    16.2207       0.5696          96.3937          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.2         2       1.5             0   -0.0101    0.1505        0.181      -0.0294        -0.0010       16.8283    16.2488       0.5795          96.3845          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+PIT         2.0         0.4          0.2         2       1.5             0   -0.0102    0.1505        0.181      -0.0295        -0.0011       16.8622    16.2766       0.5856          96.3738          0     -0.0182      -0.0029           -2e-04         -0.0047       -0.0025  si     
+
+Choque TESP - variacion de omega (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+TESP        0.5         0.4          0.2         2       1.5  si         0.0540       0.0932      -0.0291        -0.0101       42.0264    31.2275      10.7989     -0.0128       0.0871           -3e-04         -0.0109       -0.0032
+TESP        0.8         0.4          0.2         2       1.5  si         0.0539       0.0932      -0.0292        -0.0101       42.1272    31.3032      10.8240     -0.0129       0.0870           -3e-04         -0.0109       -0.0031
+TESP        1.2         0.4          0.2         2       1.5  si         0.0538       0.0932      -0.0292        -0.0101       42.2150    31.3737      10.8414     -0.0131       0.0869           -3e-04         -0.0109       -0.0029
+TESP        1.5         0.4          0.2         2       1.5  si         0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494     -0.0133       0.0869           -3e-04         -0.0109       -0.0027
+TESP        2.0         0.4          0.2         2       1.5  si         0.0537       0.0932      -0.0293        -0.0101       42.3383    31.4799      10.8584     -0.0135       0.0868           -3e-04         -0.0109       -0.0024
+
+Choque TESP - variacion de omega, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+TESP        0.5         0.4          0.2         2       1.5             0   -0.0726    0.0540       0.0932      -0.0291        -0.0101       42.0264    31.2275      10.7989          78.9696          0     -0.0128       0.0871           -3e-04         -0.0109       -0.0032  si     
+TESP        0.8         0.4          0.2         2       1.5             0   -0.0728    0.0539       0.0932      -0.0292        -0.0101       42.1272    31.3032      10.8240          78.8504          0     -0.0129       0.0870           -3e-04         -0.0109       -0.0031  si     
+TESP        1.2         0.4          0.2         2       1.5             0   -0.0729    0.0538       0.0932      -0.0292        -0.0101       42.2150    31.3737      10.8414          78.6723          0     -0.0131       0.0869           -3e-04         -0.0109       -0.0029  si     
+TESP        1.5         0.4          0.2         2       1.5             0   -0.0730    0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494          78.5329          0     -0.0133       0.0869           -3e-04         -0.0109       -0.0027  si     
+TESP        2.0         0.4          0.2         2       1.5             0   -0.0730    0.0537       0.0932      -0.0293        -0.0101       42.3383    31.4799      10.8584          78.2957          0     -0.0135       0.0868           -3e-04         -0.0109       -0.0024  si     
+
+Choque IDPC - variacion de sigma_sup (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IDPC        1.5         0.3          0.2         2       1.5  si        -0.1283      -0.1617       0.0356        -0.0021       20.6715    21.9861      -1.3146      0.0116       0.0021            2e-04         -0.1541        0.0023
+IDPC        1.5         0.4          0.2         2       1.5  si        -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144      0.0116       0.0021            2e-04         -0.1541        0.0023
+IDPC        1.5         0.5          0.2         2       1.5  si        -0.1283      -0.1617       0.0356        -0.0021       20.6808    21.9950      -1.3142      0.0116       0.0021            2e-04         -0.1541        0.0023
+
+Choque IDPC - variacion de sigma_sup, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IDPC        1.5         0.3          0.2         2       1.5             0   -0.0201   -0.1283      -0.1617       0.0356        -0.0021       20.6715    21.9861      -1.3146          71.5311          0      0.0116       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        1.5         0.4          0.2         2       1.5             0   -0.0201   -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144          71.5366          0      0.0116       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        1.5         0.5          0.2         2       1.5             0   -0.0201   -0.1283      -0.1617       0.0356        -0.0021       20.6808    21.9950      -1.3142          71.5420          0      0.0116       0.0021            2e-04         -0.1541        0.0023  si     
+
+Choque IVA - variacion de sigma_sup (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IVA         1.5         0.3          0.2         2       1.5  si         0.2246       0.4406      -0.1213        -0.0947       49.0267    27.5391      21.4876      0.3246      -0.0102          -0.0022         -0.0473       -0.0127
+IVA         1.5         0.4          0.2         2       1.5  si         0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889      0.3245      -0.0106          -0.0022         -0.0474       -0.0127
+IVA         1.5         0.5          0.2         2       1.5  si         0.2237       0.4406      -0.1222        -0.0947       49.2319    27.7417      21.4902      0.3245      -0.0110          -0.0022         -0.0474       -0.0127
+
+Choque IVA - variacion de sigma_sup, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IVA         1.5         0.3          0.2         2       1.5             0   -0.5823    0.2246       0.4406      -0.1213        -0.0947       49.0267    27.5391      21.4876          43.3175          0      0.3246      -0.0102          -0.0022         -0.0473       -0.0127  si     
+IVA         1.5         0.4          0.2         2       1.5             0   -0.5823    0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889          43.4785          0      0.3245      -0.0106          -0.0022         -0.0474       -0.0127  si     
+IVA         1.5         0.5          0.2         2       1.5             0   -0.5823    0.2237       0.4406      -0.1222        -0.0947       49.2319    27.7417      21.4902          43.6380          0      0.3245      -0.0110          -0.0022         -0.0474       -0.0127  si     
+
+Choque PIT - variacion de sigma_sup (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+PIT         1.5         0.3          0.2         2       1.5  si         0.1505        0.181      -0.0294         -0.001       16.8287    16.2492       0.5796     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.2         2       1.5  si         0.1505        0.181      -0.0294         -0.001       16.8283    16.2488       0.5795     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.5          0.2         2       1.5  si         0.1505        0.181      -0.0294         -0.001       16.8279    16.2484       0.5795     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+
+Choque PIT - variacion de sigma_sup, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+PIT         1.5         0.3          0.2         2       1.5             0   -0.0101    0.1505        0.181      -0.0294         -0.001       16.8287    16.2492       0.5796          96.3845          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.2         2       1.5             0   -0.0101    0.1505        0.181      -0.0294         -0.001       16.8283    16.2488       0.5795          96.3845          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.5          0.2         2       1.5             0   -0.0101    0.1505        0.181      -0.0294         -0.001       16.8279    16.2484       0.5795          96.3844          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+
+Choque TESP - variacion de sigma_sup (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+TESP        1.5         0.3          0.2         2       1.5  si         0.0548       0.0932      -0.0284        -0.0101       41.2524    30.4527      10.7997     -0.0131       0.0877           -3e-04         -0.0109       -0.0027
+TESP        1.5         0.4          0.2         2       1.5  si         0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494     -0.0133       0.0869           -3e-04         -0.0109       -0.0027
+TESP        1.5         0.5          0.2         2       1.5  si         0.0528       0.0931      -0.0302        -0.0102       43.2708    32.3723      10.8985     -0.0134       0.0861           -3e-04         -0.0110       -0.0027
+
+Choque TESP - variacion de sigma_sup, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+TESP        1.5         0.3          0.2         2       1.5             0   -0.0733    0.0548       0.0932      -0.0284        -0.0101       41.2524    30.4527      10.7997          80.6032          0     -0.0131       0.0877           -3e-04         -0.0109       -0.0027  si     
+TESP        1.5         0.4          0.2         2       1.5             0   -0.0730    0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494          78.5329          0     -0.0133       0.0869           -3e-04         -0.0109       -0.0027  si     
+TESP        1.5         0.5          0.2         2       1.5             0   -0.0727    0.0528       0.0931      -0.0302        -0.0102       43.2708    32.3723      10.8985          76.6028          0     -0.0134       0.0861           -3e-04         -0.0110       -0.0027  si     
+
+Choque IDPC - variacion de sigma_comb (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IDPC        1.5         0.4          0.1         2       1.5  si        -0.1283      -0.1617       0.0356        -0.0021       20.6751    21.9895      -1.3144      0.0116       0.0021            2e-04         -0.1541        0.0023
+IDPC        1.5         0.4          0.2         2       1.5  si        -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144      0.0116       0.0021            2e-04         -0.1541        0.0023
+IDPC        1.5         0.4          0.3         2       1.5  si        -0.1283      -0.1617       0.0356        -0.0021       20.6772    21.9916      -1.3144      0.0116       0.0021            2e-04         -0.1541        0.0023
+
+Choque IDPC - variacion de sigma_comb, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IDPC        1.5         0.4          0.1         2       1.5             0   -0.0201   -0.1283      -0.1617       0.0356        -0.0021       20.6751    21.9895      -1.3144          71.5352          0      0.0116       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        1.5         0.4          0.2         2       1.5             0   -0.0201   -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144          71.5366          0      0.0116       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        1.5         0.4          0.3         2       1.5             0   -0.0201   -0.1283      -0.1617       0.0356        -0.0021       20.6772    21.9916      -1.3144          71.5379          0      0.0116       0.0021            2e-04         -0.1541        0.0023  si     
+
+Choque IVA - variacion de sigma_comb (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IVA         1.5         0.4          0.1         2       1.5  si         0.2241       0.4406      -0.1218        -0.0947       49.1286    27.6397      21.4889      0.3245      -0.0106          -0.0022         -0.0474       -0.0127
+IVA         1.5         0.4          0.2         2       1.5  si         0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889      0.3245      -0.0106          -0.0022         -0.0474       -0.0127
+IVA         1.5         0.4          0.3         2       1.5  si         0.2241       0.4406      -0.1218        -0.0947       49.1303    27.6414      21.4889      0.3245      -0.0106          -0.0022         -0.0474       -0.0127
+
+Choque IVA - variacion de sigma_comb, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IVA         1.5         0.4          0.1         2       1.5             0   -0.5823    0.2241       0.4406      -0.1218        -0.0947       49.1286    27.6397      21.4889          43.4767          0      0.3245      -0.0106          -0.0022         -0.0474       -0.0127  si     
+IVA         1.5         0.4          0.2         2       1.5             0   -0.5823    0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889          43.4785          0      0.3245      -0.0106          -0.0022         -0.0474       -0.0127  si     
+IVA         1.5         0.4          0.3         2       1.5             0   -0.5823    0.2241       0.4406      -0.1218        -0.0947       49.1303    27.6414      21.4889          43.4804          0      0.3245      -0.0106          -0.0022         -0.0474       -0.0127  si     
+
+Choque PIT - variacion de sigma_comb (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+PIT         1.5         0.4          0.1         2       1.5  si         0.1505        0.181      -0.0294         -0.001       16.8300    16.2504       0.5796     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.2         2       1.5  si         0.1505        0.181      -0.0294         -0.001       16.8283    16.2488       0.5795     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.3         2       1.5  si         0.1505        0.181      -0.0294         -0.001       16.8267    16.2472       0.5795     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+
+Choque PIT - variacion de sigma_comb, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+PIT         1.5         0.4          0.1         2       1.5             0   -0.0101    0.1505        0.181      -0.0294         -0.001       16.8300    16.2504       0.5796          96.3848          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.2         2       1.5             0   -0.0101    0.1505        0.181      -0.0294         -0.001       16.8283    16.2488       0.5795          96.3845          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.3         2       1.5             0   -0.0101    0.1505        0.181      -0.0294         -0.001       16.8267    16.2472       0.5795          96.3841          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+
+Choque TESP - variacion de sigma_comb (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+TESP        1.5         0.4          0.1         2       1.5  si         0.0541       0.0932      -0.0289        -0.0101       41.9005    31.0608      10.8397     -0.0133       0.0873           -3e-04         -0.0109       -0.0027
+TESP        1.5         0.4          0.2         2       1.5  si         0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494     -0.0133       0.0869           -3e-04         -0.0109       -0.0027
+TESP        1.5         0.4          0.3         2       1.5  si         0.0534       0.0932      -0.0296        -0.0101       42.6283    31.7694      10.8589     -0.0133       0.0865           -3e-04         -0.0109       -0.0027
+
+Choque TESP - variacion de sigma_comb, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+TESP        1.5         0.4          0.1         2       1.5             0   -0.0733    0.0541       0.0932      -0.0289        -0.0101       41.9005    31.0608      10.8397          79.5043          0     -0.0133       0.0873           -3e-04         -0.0109       -0.0027  si     
+TESP        1.5         0.4          0.2         2       1.5             0   -0.0730    0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494          78.5329          0     -0.0133       0.0869           -3e-04         -0.0109       -0.0027  si     
+TESP        1.5         0.4          0.3         2       1.5             0   -0.0727    0.0534       0.0932      -0.0296        -0.0101       42.6283    31.7694      10.8589          77.5929          0     -0.0133       0.0865           -3e-04         -0.0109       -0.0027  si     
+
+==========================================================================================
+B) ANALISIS DE COMERCIO EXTERIOR: Armington (sigma_q) y CET (sigma_t)
+==========================================================================================
+
+B.1) Rango de los indicadores recaudatorios sobre todas las combinaciones evaluadas
+     (variaciones por separado y grilla cruzada; utilidad calibrada).
+     desvio_max_pp = maxima distancia de la variacion total a su valor central.
+
+choque    dTax_central   dTax_min   dTax_max   desvio_max_pp   erosion_central   erosion_min   erosion_max   dexr_central   dexr_min   dexr_max   n_casos
+-------  -------------  ---------  ---------  --------------  ----------------  ------------  ------------  -------------  ---------  ---------  --------
+IDPC           -0.1283    -0.1283    -0.1282           1e-04           20.6762       20.6370       20.7014        -0.0201    -0.0202    -0.0194        16
+IVA             0.2241     0.2238     0.2243           3e-04           49.1294       49.0907       49.2065        -0.5823    -0.5826    -0.5810        16
+PIT             0.1505     0.1505     0.1506           1e-04           16.8283       16.8001       16.8706        -0.0101    -0.0102    -0.0096        16
+TESP            0.0538     0.0537     0.0539           1e-04           42.2662       42.1746       42.3478        -0.0730    -0.0739    -0.0721        16
+
+B.2) Detalle por choque: variacion de sigma_q
+
+Choque IDPC - variacion de sigma_q (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IDPC        1.5         0.4          0.2       1.4       1.5  si        -0.1282      -0.1617       0.0356        -0.0021       20.6843    22.0110      -1.3267      0.0117       0.0021            2e-04         -0.1541        0.0023
+IDPC        1.5         0.4          0.2       2.0       1.5  si        -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144      0.0116       0.0021            2e-04         -0.1541        0.0023
+IDPC        1.5         0.4          0.2       2.9       1.5  si        -0.1283      -0.1617       0.0355        -0.0021       20.6658    21.9633      -1.2975      0.0116       0.0021            2e-04         -0.1540        0.0023
+IDPC        1.5         0.4          0.2       3.8       1.5  si        -0.1283      -0.1617       0.0355        -0.0021       20.6565    21.9382      -1.2817      0.0115       0.0021            2e-04         -0.1540        0.0022
+
+Choque IDPC - variacion de sigma_q, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IDPC        1.5         0.4          0.2       1.4       1.5             0   -0.0202   -0.1282      -0.1617       0.0356        -0.0021       20.6843    22.0110      -1.3267          71.6039          0      0.0117       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        1.5         0.4          0.2       2.0       1.5             0   -0.0201   -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144          71.5366          0      0.0116       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        1.5         0.4          0.2       2.9       1.5             0   -0.0198   -0.1283      -0.1617       0.0355        -0.0021       20.6658    21.9633      -1.2975          71.4413          0      0.0116       0.0021            2e-04         -0.1540        0.0023  si     
+IDPC        1.5         0.4          0.2       3.8       1.5             0   -0.0196   -0.1283      -0.1617       0.0355        -0.0021       20.6565    21.9382      -1.2817          71.3504          0      0.0115       0.0021            2e-04         -0.1540        0.0022  si     
+
+Choque IVA - variacion de sigma_q (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IVA         1.5         0.4          0.2       1.4       1.5  si         0.2242       0.4406      -0.1217        -0.0947       49.1108    27.6126      21.4982      0.3247      -0.0105          -0.0022         -0.0474       -0.0127
+IVA         1.5         0.4          0.2       2.0       1.5  si         0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889      0.3245      -0.0106          -0.0022         -0.0474       -0.0127
+IVA         1.5         0.4          0.2       2.9       1.5  si         0.2240       0.4406      -0.1220        -0.0946       49.1558    27.6797      21.4761      0.3243      -0.0106          -0.0022         -0.0472       -0.0127
+IVA         1.5         0.4          0.2       3.8       1.5  si         0.2239       0.4406      -0.1221        -0.0946       49.1810    27.7170      21.4640      0.3241      -0.0106          -0.0022         -0.0471       -0.0127
+
+Choque IVA - variacion de sigma_q, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IVA         1.5         0.4          0.2       1.4       1.5             0   -0.5825    0.2242       0.4406      -0.1217        -0.0947       49.1108    27.6126      21.4982          43.5336          0      0.3247      -0.0105          -0.0022         -0.0474       -0.0127  si     
+IVA         1.5         0.4          0.2       2.0       1.5             0   -0.5823    0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889          43.4785          0      0.3245      -0.0106          -0.0022         -0.0474       -0.0127  si     
+IVA         1.5         0.4          0.2       2.9       1.5             0   -0.5819    0.2240       0.4406      -0.1220        -0.0946       49.1558    27.6797      21.4761          43.3947          0      0.3243      -0.0106          -0.0022         -0.0472       -0.0127  si     
+IVA         1.5         0.4          0.2       3.8       1.5             0   -0.5815    0.2239       0.4406      -0.1221        -0.0946       49.1810    27.7170      21.4640          43.3116          0      0.3241      -0.0106          -0.0022         -0.0471       -0.0127  si     
+
+Choque PIT - variacion de sigma_q (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+PIT         1.5         0.4          0.2       1.4       1.5  si         0.1506        0.181      -0.0294        -0.0011       16.8196    16.2285       0.5912     -0.0181      -0.0028           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.2       2.0       1.5  si         0.1505        0.181      -0.0294        -0.0010       16.8283    16.2488       0.5795     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.2       2.9       1.5  si         0.1505        0.181      -0.0295        -0.0010       16.8386    16.2723       0.5662     -0.0182      -0.0029           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.2       3.8       1.5  si         0.1505        0.181      -0.0295        -0.0010       16.8471    16.2919       0.5552     -0.0182      -0.0029           -1e-04         -0.0046       -0.0025
+
+Choque PIT - variacion de sigma_q, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+PIT         1.5         0.4          0.2       1.4       1.5             0   -0.0101    0.1506        0.181      -0.0294        -0.0011       16.8196    16.2285       0.5912          96.3839          0     -0.0181      -0.0028           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.2       2.0       1.5             0   -0.0101    0.1505        0.181      -0.0294        -0.0010       16.8283    16.2488       0.5795          96.3845          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.2       2.9       1.5             0   -0.0100    0.1505        0.181      -0.0295        -0.0010       16.8386    16.2723       0.5662          96.3845          0     -0.0182      -0.0029           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.2       3.8       1.5             0   -0.0099    0.1505        0.181      -0.0295        -0.0010       16.8471    16.2919       0.5552          96.3843          0     -0.0182      -0.0029           -1e-04         -0.0046       -0.0025  si     
+
+Choque TESP - variacion de sigma_q (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+TESP        1.5         0.4          0.2       1.4       1.5  si         0.0538       0.0932      -0.0292        -0.0102       42.2231    31.3162      10.9069     -0.0132       0.0870           -3e-04         -0.0110       -0.0027
+TESP        1.5         0.4          0.2       2.0       1.5  si         0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494     -0.0133       0.0869           -3e-04         -0.0109       -0.0027
+TESP        1.5         0.4          0.2       2.9       1.5  si         0.0538       0.0932      -0.0294        -0.0101       42.2984    31.5027      10.7957     -0.0133       0.0868           -3e-04         -0.0109       -0.0026
+TESP        1.5         0.4          0.2       3.8       1.5  si         0.0537       0.0932      -0.0294        -0.0100       42.3136    31.5557      10.7579     -0.0134       0.0868           -3e-04         -0.0108       -0.0026
+
+Choque TESP - variacion de sigma_q, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+TESP        1.5         0.4          0.2       1.4       1.5             0   -0.0723    0.0538       0.0932      -0.0292        -0.0102       42.2231    31.3162      10.9069          78.6722          0     -0.0132       0.0870           -3e-04         -0.0110       -0.0027  si     
+TESP        1.5         0.4          0.2       2.0       1.5             0   -0.0730    0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494          78.5329          0     -0.0133       0.0869           -3e-04         -0.0109       -0.0027  si     
+TESP        1.5         0.4          0.2       2.9       1.5             0   -0.0735    0.0538       0.0932      -0.0294        -0.0101       42.2984    31.5027      10.7957          78.3500          0     -0.0133       0.0868           -3e-04         -0.0109       -0.0026  si     
+TESP        1.5         0.4          0.2       3.8       1.5             0   -0.0737    0.0537       0.0932      -0.0294        -0.0100       42.3136    31.5557      10.7579          78.1820          0     -0.0134       0.0868           -3e-04         -0.0108       -0.0026  si     
+
+B.2) Detalle por choque: variacion de sigma_t
+
+Choque IDPC - variacion de sigma_t (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IDPC        1.5         0.4          0.2         2       0.6  si        -0.1282      -0.1617       0.0356        -0.0021       20.6927    22.0136      -1.3209      0.0117       0.0021            2e-04         -0.1541        0.0023
+IDPC        1.5         0.4          0.2         2       1.0  si        -0.1282      -0.1617       0.0356        -0.0021       20.6845    22.0025      -1.3180      0.0117       0.0021            2e-04         -0.1541        0.0023
+IDPC        1.5         0.4          0.2         2       1.5  si        -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144      0.0116       0.0021            2e-04         -0.1541        0.0023
+IDPC        1.5         0.4          0.2         2       3.0  si        -0.1283      -0.1617       0.0355        -0.0021       20.6550    21.9578      -1.3028      0.0116       0.0021            2e-04         -0.1540        0.0023
+
+Choque IDPC - variacion de sigma_t, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IDPC        1.5         0.4          0.2         2       0.6             0   -0.0201   -0.1282      -0.1617       0.0356        -0.0021       20.6927    22.0136      -1.3209          71.6205          0      0.0117       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        1.5         0.4          0.2         2       1.0             0   -0.0201   -0.1282      -0.1617       0.0356        -0.0021       20.6845    22.0025      -1.3180          71.5819          0      0.0117       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        1.5         0.4          0.2         2       1.5             0   -0.0201   -0.1283      -0.1617       0.0356        -0.0021       20.6762    21.9906      -1.3144          71.5366          0      0.0116       0.0021            2e-04         -0.1541        0.0023  si     
+IDPC        1.5         0.4          0.2         2       3.0             0   -0.0198   -0.1283      -0.1617       0.0355        -0.0021       20.6550    21.9578      -1.3028          71.4083          0      0.0116       0.0021            2e-04         -0.1540        0.0023  si     
+
+Choque IVA - variacion de sigma_t (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+IVA         1.5         0.4          0.2         2       0.6  si         0.2242       0.4406      -0.1217        -0.0947       49.1101    27.6127      21.4974      0.3247      -0.0105          -0.0022         -0.0474       -0.0127
+IVA         1.5         0.4          0.2         2       1.0  si         0.2242       0.4406      -0.1217        -0.0947       49.1193    27.6258      21.4935      0.3246      -0.0105          -0.0022         -0.0474       -0.0127
+IVA         1.5         0.4          0.2         2       1.5  si         0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889      0.3245      -0.0106          -0.0022         -0.0474       -0.0127
+IVA         1.5         0.4          0.2         2       3.0  si         0.2240       0.4406      -0.1220        -0.0946       49.1568    27.6813      21.4755      0.3243      -0.0106          -0.0022         -0.0472       -0.0127
+
+Choque IVA - variacion de sigma_t, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+IVA         1.5         0.4          0.2         2       0.6             0   -0.5824    0.2242       0.4406      -0.1217        -0.0947       49.1101    27.6127      21.4974          43.5359          0      0.3247      -0.0105          -0.0022         -0.0474       -0.0127  si     
+IVA         1.5         0.4          0.2         2       1.0             0   -0.5824    0.2242       0.4406      -0.1217        -0.0947       49.1193    27.6258      21.4935          43.5098          0      0.3246      -0.0105          -0.0022         -0.0474       -0.0127  si     
+IVA         1.5         0.4          0.2         2       1.5             0   -0.5823    0.2241       0.4406      -0.1218        -0.0947       49.1294    27.6406      21.4889          43.4785          0      0.3245      -0.0106          -0.0022         -0.0474       -0.0127  si     
+IVA         1.5         0.4          0.2         2       3.0             0   -0.5819    0.2240       0.4406      -0.1220        -0.0946       49.1568    27.6813      21.4755          43.3888          0      0.3243      -0.0106          -0.0022         -0.0472       -0.0127  si     
+
+Choque PIT - variacion de sigma_t (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+PIT         1.5         0.4          0.2         2       0.6  si         0.1506        0.181      -0.0294        -0.0011       16.8100    16.2227       0.5872     -0.0181      -0.0028           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.2         2       1.0  si         0.1506        0.181      -0.0294        -0.0011       16.8186    16.2348       0.5838     -0.0181      -0.0028           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.2         2       1.5  si         0.1505        0.181      -0.0294        -0.0010       16.8283    16.2488       0.5795     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025
+PIT         1.5         0.4          0.2         2       3.0  si         0.1505        0.181      -0.0295        -0.0010       16.8545    16.2875       0.5670     -0.0182      -0.0029           -2e-04         -0.0046       -0.0025
+
+Choque PIT - variacion de sigma_t, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+PIT         1.5         0.4          0.2         2       0.6             0   -0.0102    0.1506        0.181      -0.0294        -0.0011       16.8100    16.2227       0.5872          96.3847          0     -0.0181      -0.0028           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.2         2       1.0             0   -0.0102    0.1506        0.181      -0.0294        -0.0011       16.8186    16.2348       0.5838          96.3845          0     -0.0181      -0.0028           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.2         2       1.5             0   -0.0101    0.1505        0.181      -0.0294        -0.0010       16.8283    16.2488       0.5795          96.3845          0     -0.0181      -0.0029           -2e-04         -0.0047       -0.0025  si     
+PIT         1.5         0.4          0.2         2       3.0             0   -0.0098    0.1505        0.181      -0.0295        -0.0010       16.8545    16.2875       0.5670          96.3845          0     -0.0182      -0.0029           -2e-04         -0.0046       -0.0025  si     
+
+Choque TESP - variacion de sigma_t (resto en valores calibrados), resumen recaudatorio:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t  valido    dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp
+-------  ------  ----------  -----------  --------  --------  -------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ----------  -----------  ---------------  --------------  ------------
+TESP        1.5         0.4          0.2         2       0.6  si         0.0538       0.0932      -0.0292        -0.0101       42.2308    31.3667      10.8641     -0.0132       0.0870           -3e-04         -0.0110       -0.0028
+TESP        1.5         0.4          0.2         2       1.0  si         0.0538       0.0932      -0.0292        -0.0101       42.2471    31.3891      10.8580     -0.0132       0.0869           -3e-04         -0.0110       -0.0027
+TESP        1.5         0.4          0.2         2       1.5  si         0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494     -0.0133       0.0869           -3e-04         -0.0109       -0.0027
+TESP        1.5         0.4          0.2         2       3.0  si         0.0537       0.0932      -0.0293        -0.0101       42.3159    31.4964      10.8194     -0.0134       0.0868           -3e-04         -0.0108       -0.0026
+
+Choque TESP - variacion de sigma_t, detalle completo:
+choque    omega   sigma_sup   sigma_comb   sigma_q   sigma_t   desvio_base      dexr   dTax_pp   ef_tasa_pp   ef_base_pp   ef_precio_pp   pct_erosion   pct_base   pct_precio   pct_base_otros   resid_pp   dR_VAT_pp   dR_TESP_pp   dR_TARANCEL_pp   dR_FIRMTAX_pp   dR_TPROD_pp  valido 
+-------  ------  ----------  -----------  --------  --------  ------------  --------  --------  -----------  -----------  -------------  ------------  ---------  -----------  ---------------  ---------  ----------  -----------  ---------------  --------------  ------------  -------
+TESP        1.5         0.4          0.2         2       0.6             0   -0.0730    0.0538       0.0932      -0.0292        -0.0101       42.2308    31.3667      10.8641          78.6927          0     -0.0132       0.0870           -3e-04         -0.0110       -0.0028  si     
+TESP        1.5         0.4          0.2         2       1.0             0   -0.0730    0.0538       0.0932      -0.0292        -0.0101       42.2471    31.3891      10.8580          78.6203          0     -0.0132       0.0869           -3e-04         -0.0110       -0.0027  si     
+TESP        1.5         0.4          0.2         2       1.5             0   -0.0730    0.0538       0.0932      -0.0293        -0.0101       42.2662    31.4169      10.8494          78.5329          0     -0.0133       0.0869           -3e-04         -0.0109       -0.0027  si     
+TESP        1.5         0.4          0.2         2       3.0             0   -0.0729    0.0537       0.0932      -0.0293        -0.0101       42.3159    31.4964      10.8194          78.2850          0     -0.0134       0.0868           -3e-04         -0.0108       -0.0026  si     
+
+B.3) Cruce sigma_q x sigma_t (utilidad calibrada)
+
+Variacion total de la recaudacion (dTax_pp): filas = sigma_q, columnas = sigma_t.
+choque    sigma_q   st_0.60   st_1.00   st_1.50   st_3.00
+-------  --------  --------  --------  --------  --------
+IDPC          1.4   -0.1282   -0.1282   -0.1282   -0.1283
+IDPC          2.0   -0.1282   -0.1282   -0.1283   -0.1283
+IDPC          2.9   -0.1283   -0.1283   -0.1283   -0.1283
+IDPC          3.8   -0.1283   -0.1283   -0.1283   -0.1283
+IVA           1.4    0.2243    0.2243    0.2242    0.2241
+IVA           2.0    0.2242    0.2242    0.2241    0.2240
+IVA           2.9    0.2241    0.2241    0.2240    0.2239
+IVA           3.8    0.2240    0.2240    0.2239    0.2238
+PIT           1.4    0.1506    0.1506    0.1506    0.1505
+PIT           2.0    0.1506    0.1506    0.1505    0.1505
+PIT           2.9    0.1506    0.1505    0.1505    0.1505
+PIT           3.8    0.1505    0.1505    0.1505    0.1505
+TESP          1.4    0.0539    0.0539    0.0538    0.0538
+TESP          2.0    0.0538    0.0538    0.0538    0.0537
+TESP          2.9    0.0538    0.0538    0.0538    0.0537
+TESP          3.8    0.0538    0.0538    0.0537    0.0537
+
+Erosion total (pct_erosion, % del efecto tasa): filas = sigma_q, columnas = sigma_t.
+choque    sigma_q   st_0.60   st_1.00   st_1.50   st_3.00
+-------  --------  --------  --------  --------  --------
+IDPC          1.4      20.7      20.7      20.7      20.7
+IDPC          2.0      20.7      20.7      20.7      20.7
+IDPC          2.9      20.7      20.7      20.7      20.6
+IDPC          3.8      20.7      20.7      20.7      20.6
+IVA           1.4      49.1      49.1      49.1      49.1
+IVA           2.0      49.1      49.1      49.1      49.2
+IVA           2.9      49.1      49.1      49.2      49.2
+IVA           3.8      49.2      49.2      49.2      49.2
+PIT           1.4      16.8      16.8      16.8      16.8
+PIT           2.0      16.8      16.8      16.8      16.9
+PIT           2.9      16.8      16.8      16.8      16.9
+PIT           3.8      16.8      16.8      16.8      16.9
+TESP          1.4      42.2      42.2      42.2      42.3
+TESP          2.0      42.2      42.2      42.3      42.3
+TESP          2.9      42.3      42.3      42.3      42.3
+TESP          3.8      42.3      42.3      42.3      42.3
+
+Amplitud al mover una sola elasticidad dentro de la grilla (por choque):
+choque   parametro     dTax_min   dTax_max   erosion_min   erosion_max   n_casos
+-------  -----------  ---------  ---------  ------------  ------------  --------
+IDPC     omega          -0.1287    -0.1281       20.3792       20.7563         5
+IVA      omega           0.2199     0.2336       47.0143       50.0861         5
+PIT      omega           0.1505     0.1511       16.5333       16.8622         5
+TESP     omega           0.0537     0.0540       42.0264       42.3383         5
+IDPC     sigma_sup      -0.1283    -0.1283       20.6715       20.6808         3
+IVA      sigma_sup       0.2237     0.2246       49.0267       49.2319         3
+PIT      sigma_sup       0.1505     0.1505       16.8279       16.8287         3
+TESP     sigma_sup       0.0528     0.0548       41.2524       43.2708         3
+IDPC     sigma_comb     -0.1283    -0.1283       20.6751       20.6772         3
+IVA      sigma_comb      0.2241     0.2241       49.1286       49.1303         3
+PIT      sigma_comb      0.1505     0.1505       16.8267       16.8300         3
+TESP     sigma_comb      0.0534     0.0541       41.9005       42.6283         3
+IDPC     sigma_q        -0.1283    -0.1282       20.6565       20.6843         4
+IVA      sigma_q         0.2239     0.2242       49.1108       49.1810         4
+PIT      sigma_q         0.1505     0.1506       16.8196       16.8471         4
+TESP     sigma_q         0.0537     0.0538       42.2231       42.3136         4
+IDPC     sigma_t        -0.1283    -0.1282       20.6550       20.6927         4
+IVA      sigma_t         0.2240     0.2242       49.1101       49.1568         4
+PIT      sigma_t         0.1505     0.1506       16.8100       16.8545         4
+TESP     sigma_t         0.0537     0.0538       42.2308       42.3159         4
+
+==========================================================================================
+C) ANALISIS REDACTADO
+==========================================================================================
+
+A) Elasticidades de sustitución en el consumo
+
+La utilidad de los hogares es una función CES anidada (Keller, 1976; Perroni y Rutherford, 1995).
+El nivel superior combina el tabaco, el compuesto de combustibles y el compuesto del resto del
+consumo con elasticidad σ_s = 0.4; dentro del nido de combustibles, la elasticidad es σ_c = 0.2, y
+dentro del nido del resto, ω = 1.5. La función se escribe en forma de participaciones calibradas
+(Rutherford, 1995): sus parámetros son participaciones en el gasto de la base y no dependen de las
+elasticidades, de modo que el equilibrio base reproduce la SAM para cualquier valor evaluado, como
+confirma el control de choque nulo. Las elasticidades operan a través de la recomposición de la
+canasta de consumo ante cambios en los precios relativos de comprador: como las tasas efectivas del
+IVA y de los impuestos específicos difieren entre productos, el traslado del gasto entre bienes
+altera las bases de esos impuestos (Atkinson y Stiglitz, 1980).
+
+Variación de ω. Se evalúa la elasticidad de sustitución dentro del nido del resto del consumo, ω,
+en los valores 0.5, 0.8, 1.2, 1.5 y 2.0, con las demás elasticidades en sus valores calibrados.
+
+Disminución del IDPC. La variación total de la recaudación se sitúa entre −0.1287 y −0.1281 puntos
+del PIB inicial, en torno al valor central de −0.1283, y la compensación total de la pérdida
+mecánica, entre 20.4% y 20.8%. El resultado es prácticamente invariante a ω: la amplitud de la
+variación total en la grilla es de 0.0006 puntos del PIB.
+
+Incremento del IVA. La variación total de la recaudación se sitúa entre 0.2199 y 0.2336 puntos del
+PIB inicial, en torno al valor central de 0.2241, y la erosión total del rendimiento mecánico,
+entre 47.0% y 50.1%. La dispersión proviene principalmente del efecto base, que varía entre −0.1260
+y −0.1129 puntos, mientras el efecto precio se mantiene entre −0.0947 y −0.0944 puntos. Por
+impuesto, la mayor variación se concentra en la recaudación del IVA, que varía entre 0.3196 y
+0.3346 puntos. La parte del efecto base que se produce en impuestos distintos del modificado se
+sitúa entre 41.6% y 47.7%. La recaudación es mayor cuanto menor es ω, porque una menor sustitución
+reduce el traslado del gasto fuera de los bienes con mayor carga tributaria.
+
+Aumento del impuesto a la renta de personas. La variación total de la recaudación se sitúa entre
+0.1505 y 0.1511 puntos del PIB inicial, en torno al valor central de 0.1505, y la erosión total del
+rendimiento mecánico, entre 16.5% y 16.9%. El resultado es prácticamente invariante a ω: la
+amplitud de la variación total en la grilla es de 0.0006 puntos del PIB.
+
+Aumento de los impuestos específicos a los combustibles. La variación total de la recaudación se
+sitúa entre 0.0537 y 0.0540 puntos del PIB inicial, en torno al valor central de 0.0538, y la
+erosión total del rendimiento mecánico, entre 42.0% y 42.3%. El resultado es prácticamente
+invariante a ω: la amplitud de la variación total en la grilla es de 0.0003 puntos del PIB.
+
+Variación de σ_s. Se evalúa la elasticidad de sustitución del nivel superior, σ_s, entre el tabaco,
+los combustibles y el resto del consumo, en los valores 0.3, 0.4 y 0.5, con las demás elasticidades
+en sus valores calibrados.
+
+Disminución del IDPC. La variación total de la recaudación se sitúa en −0.1283 puntos del PIB
+inicial, en torno al valor central de −0.1283, y la compensación total de la pérdida mecánica, en
+20.7%. El resultado es prácticamente invariante a σ_s: la amplitud de la variación total en la
+grilla es de 0.0000 puntos del PIB.
+
+Incremento del IVA. La variación total de la recaudación se sitúa entre 0.2237 y 0.2246 puntos del
+PIB inicial, en torno al valor central de 0.2241, y la erosión total del rendimiento mecánico,
+entre 49.0% y 49.2%. El resultado es prácticamente invariante a σ_s: la amplitud de la variación
+total en la grilla es de 0.0009 puntos del PIB.
+
+Aumento del impuesto a la renta de personas. La variación total de la recaudación se sitúa en
+0.1505 puntos del PIB inicial, en torno al valor central de 0.1505, y la erosión total del
+rendimiento mecánico, en 16.8%. El resultado es prácticamente invariante a σ_s: la amplitud de la
+variación total en la grilla es de 0.0000 puntos del PIB.
+
+Aumento de los impuestos específicos a los combustibles. La variación total de la recaudación se
+sitúa entre 0.0528 y 0.0548 puntos del PIB inicial, en torno al valor central de 0.0538, y la
+erosión total del rendimiento mecánico, entre 41.3% y 43.3%. El resultado es prácticamente
+invariante a σ_s: la amplitud de la variación total en la grilla es de 0.0019 puntos del PIB.
+
+Variación de σ_c. Se evalúa la elasticidad de sustitución dentro del nido de combustibles, σ_c,
+entre diésel, gasolinas y otros combustibles, en los valores 0.1, 0.2 y 0.3, con las demás
+elasticidades en sus valores calibrados.
+
+Disminución del IDPC. La variación total de la recaudación se sitúa en −0.1283 puntos del PIB
+inicial, en torno al valor central de −0.1283, y la compensación total de la pérdida mecánica, en
+20.7%. El resultado es prácticamente invariante a σ_c: la amplitud de la variación total en la
+grilla es de 0.0000 puntos del PIB.
+
+Incremento del IVA. La variación total de la recaudación se sitúa en 0.2241 puntos del PIB inicial,
+en torno al valor central de 0.2241, y la erosión total del rendimiento mecánico, en 49.1%. El
+resultado es prácticamente invariante a σ_c: la amplitud de la variación total en la grilla es de
+0.0000 puntos del PIB.
+
+Aumento del impuesto a la renta de personas. La variación total de la recaudación se sitúa en
+0.1505 puntos del PIB inicial, en torno al valor central de 0.1505, y la erosión total del
+rendimiento mecánico, en 16.8%. El resultado es prácticamente invariante a σ_c: la amplitud de la
+variación total en la grilla es de 0.0000 puntos del PIB.
+
+Aumento de los impuestos específicos a los combustibles. La variación total de la recaudación se
+sitúa entre 0.0534 y 0.0541 puntos del PIB inicial, en torno al valor central de 0.0538, y la
+erosión total del rendimiento mecánico, entre 41.9% y 42.6%. El resultado es prácticamente
+invariante a σ_c: la amplitud de la variación total en la grilla es de 0.0007 puntos del PIB.
+
+Con la calibración vigente, la elasticidad precio propia no compensada que implica la utilidad
+anidada es −0.41 en el tabaco, −0.33 en las gasolinas y −0.23 en el diésel, y se ubica entre −1.50
+y −1.31 en los bienes del resto del consumo; la del bien con mayor participación en el gasto
+(34.9%) es −1.31. La evidencia para el tabaco en América Latina y el Caribe sitúa la elasticidad
+precio en −0.31 en el corto plazo y −0.43 en el largo plazo (Guindon, Paraje y Chaloupka, 2016);
+para la gasolina, la evidencia metaanalítica la sitúa en −0.34 y −0.84 (Brons et al., 2008), y en
+−0.09 y −0.31 una vez corregido el sesgo de publicación (Havranek, Irsova y Janda, 2012). Como el
+modelo representa agregados de producto y no bienes individuales, la comparación es indicativa.
+Bajo esa lectura, las estimaciones centrales del incremento del IVA resultarían conservadoras si ω
+efectiva fuera menor que la calibrada, porque con elasticidades menores la erosión de sus bases es
+menor.
+
+B) Elasticidades de comercio exterior
+
+La elasticidad de sustitución Armington entre bienes importados y domésticos, σ_q, y la elasticidad
+de transformación CET entre exportaciones y ventas domésticas, σ_t, se fijan en 2.0 y 1.5. Se
+evalúan σ_q en 1.4, 2.0, 2.9 y 3.8, y σ_t en 0.6, 1.0, 1.5 y 3.0, por separado y en una grilla
+cruzada, porque ambas determinan conjuntamente el ajuste del tipo de cambio real que requiere el
+cierre con ahorro externo fijo en divisas (de Melo y Robinson, 1989). El rango de σ_q se apoya en
+el promedio estimado para los países de ingreso alto (Devarajan, Go y Robinson, 2023) y en la
+mediana de la elasticidad de Armington corregida por sesgos de publicación y de diseño (Bajzik et
+al., 2020); el de σ_t, en los promedios estimados para países de ingreso alto y en desarrollo
+(Devarajan, Go y Robinson, 2023).
+
+Disminución del IDPC. En las 16 combinaciones evaluadas, la variación total de la recaudación se
+sitúa entre −0.1283 y −0.1282 puntos del PIB inicial, en torno al valor central de −0.1283, y la
+compensación total de la pérdida mecánica, entre 20.6% y 20.7%. La distancia máxima respecto del
+valor central es de 0.0001 puntos del PIB. El resultado recaudatorio es robusto a las elasticidades
+de comercio exterior dentro del rango evaluado.
+
+Incremento del IVA. En las 16 combinaciones evaluadas, la variación total de la recaudación se
+sitúa entre 0.2238 y 0.2243 puntos del PIB inicial, en torno al valor central de 0.2241, y la
+erosión total del rendimiento mecánico, entre 49.1% y 49.2%. La distancia máxima respecto del valor
+central es de 0.0003 puntos del PIB. El resultado recaudatorio es robusto a las elasticidades de
+comercio exterior dentro del rango evaluado.
+
+Aumento del impuesto a la renta de personas. En las 16 combinaciones evaluadas, la variación total
+de la recaudación se sitúa entre 0.1505 y 0.1506 puntos del PIB inicial, en torno al valor central
+de 0.1505, y la erosión total del rendimiento mecánico, entre 16.8% y 16.9%. La distancia máxima
+respecto del valor central es de 0.0001 puntos del PIB. El resultado recaudatorio es robusto a las
+elasticidades de comercio exterior dentro del rango evaluado.
+
+Aumento de los impuestos específicos a los combustibles. En las 16 combinaciones evaluadas, la
+variación total de la recaudación se sitúa entre 0.0537 y 0.0539 puntos del PIB inicial, en torno
+al valor central de 0.0538, y la erosión total del rendimiento mecánico, entre 42.2% y 42.3%. La
+distancia máxima respecto del valor central es de 0.0001 puntos del PIB. El resultado recaudatorio
+es robusto a las elasticidades de comercio exterior dentro del rango evaluado.
+
+Este resultado se explica porque las elasticidades de comercio exterior operan a través del ajuste
+del tipo de cambio real, que con las elasticidades centrales varía entre −0.58% y −0.01% en las
+medidas evaluadas. Ante movimientos de esa magnitud, la curvatura de las funciones Armington y CET
+introduce en las bases tributarias diferencias de segundo orden. Además, el IVA y los impuestos
+específicos gravan la demanda final y el uso intermedio sin distinguir el origen del bien, de modo
+que la sustitución entre bienes domésticos e importados no altera materialmente sus bases. La
+conclusión se refiere a las medidas evaluadas y no se extiende a instrumentos que alteren
+directamente los precios relativos de los bienes transables, como los aranceles, para los cuales la
+literatura documenta una dependencia sustantiva de los resultados respecto de estas elasticidades
+(Hertel et al., 2007).
+
+Síntesis
+
+La variación total de la recaudación conserva el signo del efecto tasa en todas las combinaciones
+evaluadas. Los resultados recaudatorios de las medidas evaluadas son robustos a las elasticidades
+de comercio exterior. Los resultados del incremento del IVA son sensibles a las elasticidades de la
+utilidad, por lo que conviene reportarlos junto con su rango (Harrison y Vinod, 1992; Dixon y
+Rimmer, 2013).
+
+Referencias
+
+Atkinson, A. B. y Stiglitz, J. E. (1980). Lectures on Public Economics. McGraw-Hill.
+
+Bajzik, J., Havranek, T., Irsova, Z. y Schwarz, J. (2020). Estimating the Armington elasticity: The
+importance of study design and publication bias. Journal of International Economics, 127, 103383.
+
+Brons, M., Nijkamp, P., Pels, E. y Rietveld, P. (2008). A meta-analysis of the price elasticity of
+gasoline demand. A SUR approach. Energy Economics, 30(5), 2105–2122.
+
+de Melo, J. y Robinson, S. (1989). Product differentiation and the treatment of foreign trade in
+computable general equilibrium models of small economies. Journal of International Economics,
+27(1–2), 47–67.
+
+Devarajan, S., Go, D. S. y Robinson, S. (2023). Trade Elasticities in Aggregate Models: Estimates
+for 191 Countries. World Bank, Policy Research Working Paper 10490.
+
+Dixon, P. B. y Rimmer, M. T. (2013). Validation in computable general equilibrium modeling. En P.
+B. Dixon y D. W. Jorgenson (eds.), Handbook of Computable General Equilibrium Modeling, vol. 1,
+1271–1330. Elsevier.
+
+Guindon, G. E., Paraje, G. R. y Chaloupka, F. J. (2016). El impacto de los precios e impuestos
+sobre el consumo de productos de tabaco en América Latina y el Caribe. Revista Panamericana de
+Salud Pública, 40(4), 272–284.
+
+Harrison, G. W. y Vinod, H. D. (1992). The sensitivity analysis of applied general equilibrium
+models: Completely randomized factorial sampling designs. Review of Economics and Statistics,
+74(2), 357–362.
+
+Havranek, T., Irsova, Z. y Janda, K. (2012). Demand for gasoline is more price-inelastic than
+commonly thought. Energy Economics, 34(1), 201–207.
+
+Hertel, T., Hummels, D., Ivanic, M. y Keeney, R. (2007). How confident can we be of CGE-based
+assessments of Free Trade Agreements? Economic Modelling, 24(4), 611–635.
+
+Keller, W. J. (1976). A nested CES-type utility function and its demand and price-index functions.
+European Economic Review, 7(2), 175–186.
+
+Perroni, C. y Rutherford, T. F. (1995). Regular flexibility of nested CES functions. European
+Economic Review, 39(2), 335–343.
+
+Rutherford, T. F. (1995). Constant Elasticity of Substitution Functions: Some Hints and Useful
+Formulae. Notas de GAMS/MPSGE, University of Colorado.
+

@@ -1,5 +1,5 @@
 ---
-title: "evaluacion shocks"
+title: "evaluacion shocks - IVA por comprador"
 author: "fh"
 date: "2026-04-01"
 output: html_document
@@ -84,6 +84,8 @@ txt_escribir(c(
     sprintf("  participacion_epsilon    : %s", fmt_lista(el$participacion_epsilon)),
     "",
     "Impuestos sobre productos:",
+    sprintf("  IVA                       : %s; asignacion: %s",
+            fmt_lista(cfg$iva$especificacion), fmt_lista(cfg$iva$asignacion)),
     sprintf("  impuesto adicional (TADIC): %s", fmt_lista(cfg$impuesto_adicional$productos)),
     sprintf("  especificos (TESP)        : %s; uso intermedio gravado: %s; recuperacion: %s",
             fmt_lista(cfg$tesp$especificacion), fmt_lista(cfg$tesp$productos_uso_intermedio),
@@ -100,7 +102,7 @@ txt_escribir(c(
 # Parametros
 ```{r}
 vars_to_compare <- c(
-    "Tax", "FIRMTAX", "PITAX", "VAT", "TADIC", "TPROD", "TESP", "TARANCEL", "TIA", "SAV", "SAVf", "SAVg", "TOTAL_SAV", "SAVext", "TRGOV", "INC", "BTINC", "INGG",
+    "Tax", "FIRMTAX", "PITAX", "VAT", "VAT_hog", "VAT_gob", "VAT_inv", "VAT_int", "TADIC", "TPROD", "TESP", "TARANCEL", "TIA", "SAV", "SAVf", "SAVg", "TOTAL_SAV", "SAVext", "TRGOV", "INC", "BTINC", "INGG",
     "ROWF", "REMH", "RNROW",
     paste0("w__", unlist(cfg$cuentas_sam$factores$trabajo)),
     "pk", "exr", "CPI", "PSh", "inv_adj", "U", "pmg", "QMG",
@@ -143,6 +145,58 @@ sum_decomp <- function(...) {
     setNames(lapply(campos, function(k) sum(sapply(ds, `[[`, k))), campos)
 }
 
+# Coeficiente por producto con valor cero si el parametro no existe en el modelo
+par_o0 <- function(par, nm, prods) {
+    k <- paste0(nm, "__", prods)
+    v <- rep(0, length(prods))
+    en <- k %in% names(par)
+    v[en] <- as.numeric(par[k[en]])
+    v
+}
+
+# Descomposicion del IVA por comprador:
+#   hogares   : t_iva_h * Pf * D
+#   gobierno  : t_iva_g * Pf * gg_market_data_p * g_adj
+#   inversion : t_iva_i * Pf * I_data * inv_adj
+#   intermedio: t_iva_int[p, s] * Pi * X[p, s]
+# con Pf = p + mu_f * pmg + tau_e * IPC y Pi = p + mu_i * pmg (pbint).
+decomp_iva_comprador <- function(par_b, par_s, res_b, res_s) {
+    gv <- function(v, k) as.numeric(v[k])
+    pv <- sub("^t_iva_h__", "", grep("^t_iva_h__", names(par_b), value = TRUE))
+    Pf <- function(par, res) gv(res, paste0("p__", pv)) + par_o0(par, "mu_f", pv) * gv(res, "pmg") +
+                             par_o0(par, "tau_e", pv) * gv(res, "CPI")
+    Pf_b <- Pf(par_b, res_b); Pf_s <- Pf(par_s, res_s)
+    tasa <- function(par, nm) gv(par, paste0(nm, "__", pv))
+    Q_g  <- function(par, res) gv(par, paste0("gg_market_data_p__", pv)) * gv(res, "g_adj")
+    Q_i  <- function(par, res) gv(par, paste0("I_data__", pv)) * gv(res, "inv_adj")
+    # Celdas producto x actividad del uso intermedio (prod_otros no paga IVA)
+    cel  <- sub("^t_iva_int__", "", grep("^t_iva_int__", names(par_b), value = TRUE))
+    cel  <- cel[!grepl("^prod_otros__", cel)]
+    pcel <- sub("__Act_.*$", "", cel)
+    list(
+        hogares    = decomp3(tasa(par_b, "t_iva_h"), tasa(par_s, "t_iva_h"), Pf_b, Pf_s,
+                             gv(res_b, paste0("D__", pv)), gv(res_s, paste0("D__", pv))),
+        gobierno   = decomp3(tasa(par_b, "t_iva_g"), tasa(par_s, "t_iva_g"), Pf_b, Pf_s,
+                             Q_g(par_b, res_b), Q_g(par_s, res_s)),
+        inversion  = decomp3(tasa(par_b, "t_iva_i"), tasa(par_s, "t_iva_i"), Pf_b, Pf_s,
+                             Q_i(par_b, res_b), Q_i(par_s, res_s)),
+        intermedio = decomp3(gv(par_b, paste0("t_iva_int__", cel)), gv(par_s, paste0("t_iva_int__", cel)),
+                             gv(res_b, paste0("pbint__", pcel)), gv(res_s, paste0("pbint__", pcel)),
+                             gv(res_b, paste0("X__", cel)), gv(res_s, paste0("X__", cel)))
+    )
+}
+
+# Tabla de la recaudacion del IVA por comprador (pp del PIB nominal base)
+tabla_iva_comprador <- function(model_base, model_shock, res_base, res_shock, pib_nom) {
+    d  <- decomp_iva_comprador(get_par_values(model_base, silent = TRUE),
+                               get_par_values(model_shock, silent = TRUE), res_base, res_shock)
+    d$total <- do.call(sum_decomp, unname(d))
+    pp <- function(k) unname(sapply(d, `[[`, k)) / as.numeric(pib_nom) * 100
+    data.frame(comprador = names(d), base_pp = pp("R_b"), shock_pp = pp("R_s"),
+               ef_tasa_pp = pp("ef_tasa"), ef_base_pp = pp("ef_cantidad"),
+               ef_precio_pp = pp("ef_precio"), dR_pp = pp("dR"), row.names = NULL)
+}
+
 build_real_decomp <- function(model_base, model_shock, res_base, res_shock) {
     par_b <- get_par_values(model_base, silent = TRUE)
     par_s <- get_par_values(model_shock, silent = TRUE)
@@ -158,51 +212,28 @@ build_real_decomp <- function(model_base, model_shock, res_base, res_shock) {
     # IPC (numerario): los especificos son montos reales indexados, tau_e * IPC
     cpi_b <- as.numeric(gv(res_base, "CPI")); cpi_s <- as.numeric(gv(res_shock, "CPI"))
 
-    # Margen de comercio (modelo con margen separado): coeficientes por unidad fisica y
-    # precio del servicio. En el modelo sin margen separado valen cero.
-    par_o0 <- function(par, nm, prods) {
-        k <- paste0(nm, "__", prods)
-        v <- rep(0, length(prods))
-        en <- k %in% names(par)
-        v[en] <- as.numeric(par[k[en]])
-        v
-    }
+    # Margen de comercio: precio del servicio
     pmg_b <- if ("pmg" %in% names(res_base))  as.numeric(gv(res_base,  "pmg")) else 0
     pmg_s <- if ("pmg" %in% names(res_shock)) as.numeric(gv(res_shock, "pmg")) else 0
 
-    # ---------------- VAT (cuna de precio sobre demanda final) ----------------
-    # R = t_iva * (p + mu_f * pmg + tau_e * IPC) * FD  +  t_iva_int * (p + mu_i * pmg) * XI
-    # tau: tasa sin impuesto; P: precio neto de IVA (con margen); Q: base fisica (FD o XI).
+    # ---------------- VAT (cuna de precio por comprador) ----------------
+    # Suma de los cuatro compradores (decomp_iva_comprador). tau: tasa sin impuesto; P:
+    # precio neto de IVA (con margen y, en la demanda final, especifico); Q: base fisica.
     # Con IPC fijo, el efecto precio recoge la caida de los precios netos respecto
     # de la canasta de consumo (incidencia de la cuna).
-    pn_vat <- pn[paste0("t_iva__", pn) %in% names(par_b)]
-    p_b   <- gv(res_base , paste0("p__",  pn_vat)); p_s  <- gv(res_shock, paste0("p__",  pn_vat))
-    FD_b  <- gv(res_base , paste0("FD__", pn_vat)); FD_s <- gv(res_shock, paste0("FD__", pn_vat))
-    XI_b  <- gv(res_base , paste0("XI__", pn_vat)); XI_s <- gv(res_shock, paste0("XI__", pn_vat))
-    t_b   <- as.numeric(par_b[paste0("t_iva__", pn_vat)])
-    t_s   <- as.numeric(par_s[paste0("t_iva__", pn_vat)])
-    ti_b  <- as.numeric(par_b[paste0("t_iva_int__", pn_vat)])
-    ti_s  <- as.numeric(par_s[paste0("t_iva_int__", pn_vat)])
-    # La base de la demanda final es el precio con margen y especifico (p + mu_f * pmg +
-    # tau_e * IPC); la intermedia, el precio con margen (p + mu_i * pmg).
-    tv_b  <- as.numeric(par_b[paste0("tau_e__", pn_vat)])
-    tv_s  <- as.numeric(par_s[paste0("tau_e__", pn_vat)])
-    mf_v  <- par_o0(par_b, "mu_f", pn_vat)
-    mi_v  <- par_o0(par_b, "mu_i", pn_vat)
-    D_VAT <- sum_decomp(decomp3(t_b,  t_s,  p_b + mf_v * pmg_b + tv_b * cpi_b, p_s + mf_v * pmg_s + tv_s * cpi_s, FD_b, FD_s),
-                        decomp3(ti_b, ti_s, p_b + mi_v * pmg_b, p_s + mi_v * pmg_s, XI_b, XI_s))
+    D_VAT <- do.call(sum_decomp, unname(decomp_iva_comprador(par_b, par_s, res_base, res_shock)))
 
     # ---------------- TADIC (impuesto adicional ad valorem a bebidas) ----------------
-    # R = t_adic * (p + mu_f * pmg + tau_e * IPC) * FD: misma base que el IVA de la demanda final.
+    # R = t_adic * (p + mu_f * pmg + tau_e * IPC) * D: misma base que el IVA de los hogares.
     pn_ad  <- pn[paste0("t_adic__", pn) %in% names(par_b)]
     pa_b   <- gv(res_base , paste0("p__",  pn_ad)); pa_s  <- gv(res_shock, paste0("p__",  pn_ad))
-    FDa_b  <- gv(res_base , paste0("FD__", pn_ad)); FDa_s <- gv(res_shock, paste0("FD__", pn_ad))
+    Da_b   <- gv(res_base , paste0("D__", pn_ad)); Da_s  <- gv(res_shock, paste0("D__", pn_ad))
     ta_b   <- as.numeric(par_b[paste0("t_adic__", pn_ad)])
     ta_s   <- as.numeric(par_s[paste0("t_adic__", pn_ad)])
     tva_b  <- as.numeric(par_b[paste0("tau_e__", pn_ad)])
     tva_s  <- as.numeric(par_s[paste0("tau_e__", pn_ad)])
     mfa_v  <- par_o0(par_b, "mu_f", pn_ad)
-    D_TADIC <- decomp3(ta_b, ta_s, pa_b + mfa_v * pmg_b + tva_b * cpi_b, pa_s + mfa_v * pmg_s + tva_s * cpi_s, FDa_b, FDa_s)
+    D_TADIC <- decomp3(ta_b, ta_s, pa_b + mfa_v * pmg_b + tva_b * cpi_b, pa_s + mfa_v * pmg_s + tva_s * cpi_s, Da_b, Da_s)
 
     # ---------------- FIRMTAX ----------------
     # P = retorno bruto pk relativo al IPC. Si el choque no altera fit ni pit,
@@ -614,12 +645,13 @@ reportar("SHOCK 1: Disminucion de 1 punto en la tasa IDPC (FIRMTAX)", {
 # SHOCK: 1 punto porcentual de Incremento IVA (Impuesto al Valor Agregado)
 ```{r include=FALSE}
 # 1. Definir el shock: tasa legal 19% -> 20%.
-# Las tasas efectivas SIN impuesto (t_iva, t_iva_int) se escalan por 20/19,
+# Las tasas efectivas SIN impuesto de todos los compradores (t_iva_h, t_iva_g, t_iva_i
+# y t_iva_int) se escalan por 20/19,
 # lo que supone eficiencia de recaudacion constante. prod_otros no tiene IVA.
 # El impuesto adicional a bebidas (t_adic) no se modifica.
 fac_iva  <- cfg$shocks_default$iva$factor
 par_all  <- get_par_values(model, silent = TRUE)
-iva_pars <- grep("^t_iva(_int)?__", names(par_all), value = TRUE)
+iva_pars <- grep("^t_iva_(h|g|i|int)__", names(par_all), value = TRUE)
 vat_shock <- as.list(as.numeric(par_all[iva_pars]) * fac_iva)
 names(vat_shock) <- iva_pars
 
@@ -647,13 +679,13 @@ pib_shock_vat_real <- pib_shock_vat_list$PIB_real
 
 comp_vat <- calc_tax_impact(res_base, res_shock_vat, pib_base, pib_real_base, pib_shock_vat_list, vars_to_compare)
 
-# Traspaso a precios de comprador: dln(pq) / dln(1 + t_iva + t_adic), por producto
-pn_iva <- sub("^t_iva__", "", grep("^t_iva__", names(par_all), value = TRUE))
+# Traspaso a precios de comprador de los hogares: dln(pq) / dln(1 + t_iva_h + t_adic)
+pn_iva <- sub("^t_iva_h__", "", grep("^t_iva_h__", names(par_all), value = TRUE))
 par_sv <- get_par_values(model_shock_vat, silent = TRUE)
-cuna_ad <- function(pr) as.numeric(1 + pr[paste0("t_iva__", pn_iva)] + pr[paste0("t_adic__", pn_iva)])
+cuna_ad <- function(pr) as.numeric(1 + pr[paste0("t_iva_h__", pn_iva)] + pr[paste0("t_adic__", pn_iva)])
 traspaso <- data.frame(
     producto = pn_iva,
-    t_base   = as.numeric(par_all[paste0("t_iva__", pn_iva)]),
+    t_base   = as.numeric(par_all[paste0("t_iva_h__", pn_iva)]),
     t_adic   = as.numeric(par_all[paste0("t_adic__", pn_iva)]),
     dln_pq   = log(res_shock_vat[paste0("pq__", pn_iva)] / res_base[paste0("pq__", pn_iva)]),
     dln_p    = log(res_shock_vat[paste0("p__",  pn_iva)] / res_base[paste0("p__",  pn_iva)]),
@@ -662,10 +694,17 @@ traspaso <- data.frame(
 traspaso$traspaso <- ifelse(abs(traspaso$dln_1mt) > 1e-10, traspaso$dln_pq / traspaso$dln_1mt, NA)
 
 reportar("SHOCK 2: Aumento de la tasa legal de IVA 19% -> 20%", {
-    cat(sprintf("Factor sobre t_iva y t_iva_int: %.6f  (%d parametros)\n\n", fac_iva, length(iva_pars)))
+    cat(sprintf("Factor sobre t_iva_h, t_iva_g, t_iva_i y t_iva_int: %.6f  (%d parametros)\n\n", fac_iva, length(iva_pars)))
     print_macro_impact("Aumento IVA 19% -> 20%", pib_model_list, pib_shock_vat_list, model, model_shock_vat)
     imprimir_tabla(comp_vat)
-    cat("\nTraspaso a precios de comprador: dln(pq) / dln(1 + t_iva + t_adic)\n")
+    cat("\nRecaudacion del IVA por comprador (pp del PIB nominal base)\n")
+    imprimir_tabla(tabla_iva_comprador(model, model_shock_vat, res_base, res_shock_vat, pib_base))
+    cat("\nIVA no recuperado por actividad (miles de millones)\n")
+    vs <- grep("^VAT_s__", names(res_base), value = TRUE)
+    imprimir_tabla(data.frame(actividad = sub("^VAT_s__", "", vs), base = as.numeric(res_base[vs]),
+                              shock = as.numeric(res_shock_vat[vs]),
+                              cambio = as.numeric(res_shock_vat[vs] - res_base[vs])), digits = 2)
+    cat("\nTraspaso a precios de comprador de los hogares: dln(pq) / dln(1 + t_iva_h + t_adic)\n")
     imprimir_tabla(traspaso)
 })
 ```
@@ -740,8 +779,8 @@ pib_shock_tesp_list <- calc_pib(model_shock_tesp, model_ref = model)
 comp_tesp <- calc_tax_impact(res_base, res_shock_tesp, pib_base, pib_real_base, pib_shock_tesp_list, vars_to_compare)
 
 # Traspaso por producto chocado:
-#  - demanda final : dpq   / (d tau_e * (1 + t_iva + t_adic))
-#  - uso intermedio: dpint / (kappa_e * d tau_e)   (NA si el uso intermedio no paga)
+#  - hogares       : dpq   / (d tau_e * (1 + t_iva_h + t_adic))
+#  - uso intermedio: dpint / (kappa_e * d tau_e), con pint sin IVA   (NA si el uso intermedio no paga)
 pn_e   <- sub("^tau_e__", "", esp_pars[as.numeric(par_all_e[esp_pars]) > 0])
 par_st <- get_par_values(model_shock_tesp, silent = TRUE)
 dtau_e <- as.numeric(par_st[paste0("tau_e__", pn_e)]) - as.numeric(par_all_e[paste0("tau_e__", pn_e)])
@@ -752,7 +791,7 @@ tr_esp <- data.frame(
     dpq      = as.numeric(res_shock_tesp[paste0("pq__", pn_e)] - res_base[paste0("pq__", pn_e)]),
     dpint    = as.numeric(res_shock_tesp[paste0("pint__", pn_e)] - res_base[paste0("pint__", pn_e)]),
     dp       = as.numeric(res_shock_tesp[paste0("p__",  pn_e)] - res_base[paste0("p__",  pn_e)]),
-    dtau_iva = dtau_e * (1 + as.numeric(par_all_e[paste0("t_iva__", pn_e)]) +
+    dtau_iva = dtau_e * (1 + as.numeric(par_all_e[paste0("t_iva_h__", pn_e)]) +
                              as.numeric(par_all_e[paste0("t_adic__", pn_e)])),
     dFD_pct  = as.numeric(res_shock_tesp[paste0("FD__", pn_e)] / res_base[paste0("FD__", pn_e)] - 1) * 100,
     dXI_pct  = as.numeric(res_shock_tesp[paste0("XI__", pn_e)] / res_base[paste0("XI__", pn_e)] - 1) * 100
@@ -765,7 +804,7 @@ reportar(sprintf("SHOCK 4: Aumento de %.0f%% en el impuesto especifico por unida
     cat(sprintf("Factor sobre tau_e: %.6f  (productos: %s)\n\n", fac_esp, paste(pn_e, collapse = ", ")))
     print_macro_impact("Aumento impuestos específicos", pib_model_list, pib_shock_tesp_list, model, model_shock_tesp)
     imprimir_tabla(comp_tesp)
-    cat("\nTraspaso por producto: demanda final dpq / (d tau_e * (1 + t_iva + t_adic));\n")
+    cat("\nTraspaso por producto: hogares dpq / (d tau_e * (1 + t_iva_h + t_adic));\n")
     cat("uso intermedio dpint / (kappa_e * d tau_e). dFD_pct y dXI_pct: variacion de la base fisica (%).\n")
     imprimir_tabla(tr_esp)
 })
@@ -823,9 +862,9 @@ nm_ss <- names(res_base)
 ct_   <- unlist(cfg$cuentas_sam$factores$trabajo)
 # pmg (precio del servicio de margen) y QMG (su volumen) existen solo en el modelo con
 # margen separado; intersect() los omite en el modelo sin margen.
-v_precios <- intersect(c(grep("^(p|pq|pint|pz|pd|pe|pm)__", nm_ss, value = TRUE),
+v_precios <- intersect(c(grep("^(p|pq|pqg|pqi|pint|pbint|pz|pd|pe|pm)__", nm_ss, value = TRUE),
                          paste0("w__", ct_), "pk", "exr", "CPI", "pmg"), nm_ss)
-v_nominal <- intersect(c("Tax", "VAT", "TADIC", "FIRMTAX", "PITAX", "TPROD", "TESP", "TARANCEL",
+v_nominal <- intersect(c("Tax", "VAT", "VAT_hog", "VAT_gob", "VAT_inv", "VAT_int", "TADIC", "FIRMTAX", "PITAX", "TPROD", "TESP", "TARANCEL",
                          "INC", "BTINC", "INGG", "INGF", "SAV", "SAVf", "SAVg", "SAVext",
                          "TOTAL_INVEST", "NOM_I_BASE", "TRGOV", "PSh", "TIA",
                          "TREMP", "TRFG", "ROWF", "YROWF", "REMH", "LROWP", "RNROW"), nm_ss)

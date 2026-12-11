@@ -1,0 +1,1254 @@
+---
+title: "CGE Chile - 17 Sectores - Calibración 2023 - IVA por comprador"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(gEcon)
+library(pracma)
+library(yaml)
+rm(list = ls())
+
+# Load configuration
+cfg <- yaml::read_yaml("config_modelo_chile_17sect_2023_ivac.yml")
+`%||%` <- function(a, b) if (is.null(a)) b else a
+```
+
+
+
+
+
+## 1. Procesamiento de la SAM 2023
+
+```{r sam_load}
+# Load SAM using path from config
+chile_sam_raw <- read.csv(cfg$archivos$sam, check.names = FALSE, stringsAsFactors = FALSE,
+                          fileEncoding = "UTF-8-BOM")
+
+# Clean names and data
+if (cfg$opciones_datos$limpiar_espacios_nombres) {
+    colnames(chile_sam_raw) <- trimws(colnames(chile_sam_raw))
+    chile_sam_raw[, 1] <- trimws(chile_sam_raw[, 1])
+}
+
+chile_sam <- chile_sam_raw
+for (i in 2:ncol(chile_sam)) {
+    chile_sam[[i]] <- as.numeric(as.character(chile_sam[[i]]))
+}
+rownames(chile_sam) <- chile_sam_raw[, 1]
+chile_sam <- chile_sam[, -1]
+
+if (cfg$opciones_datos$reemplazar_na_por_cero) {
+    chile_sam[is.na(chile_sam)] <- 0
+}
+
+# Celda de la SAM (fila = receptor, columna = pagador); 0 si la cuenta no existe.
+# Permite usar SAM sin las cuentas del sector externo desagregado (Imp_adic, etc.).
+sam_val <- function(fila, col) {
+    if (!is.null(fila) && !is.null(col) && fila %in% rownames(chile_sam) && col %in% colnames(chile_sam))
+        as.numeric(chile_sam[fila, col]) else 0
+}
+
+# Define names from config
+s_names <- sapply(cfg$sectores, function(x) x$id)
+p_names <- unlist(cfg$productos)
+cat_mg  <- cfg$cuentas_sam$margen %||% "Margen_com"
+
+# Verification
+missing_cols <- c(s_names, p_names, cat_mg)[!c(s_names, p_names, cat_mg) %in% colnames(chile_sam)]
+if (length(missing_cols) > 0) {
+    stop(paste("Error: columnas faltantes:", paste(missing_cols, collapse = ", ")))
+}
+missing_rows <- c(s_names, p_names, cat_mg)[!c(s_names, p_names, cat_mg) %in% rownames(chile_sam)]
+if (length(missing_rows) > 0) {
+    stop(paste("Error: filas faltantes:", paste(missing_rows, collapse = ", ")))
+}
+
+# Balance de la SAM: total de fila = total de columna en cada cuenta
+if (isTRUE(cfg$validaciones$verificar_balance_sam)) {
+    cuentas <- setdiff(rownames(chile_sam), "Total")
+    desbalance <- rowSums(chile_sam[cuentas, cuentas]) - colSums(chile_sam[cuentas, cuentas])
+    tol_sam <- cfg$validaciones$tolerancia_balance_sam %||% 1e-3
+    cat(sprintf("Desbalance maximo de la SAM (fila - columna): %.2e\n", max(abs(desbalance))))
+    if (any(abs(desbalance) > tol_sam)) {
+        warning("Cuentas de la SAM desbalanceadas: ",
+                paste(names(desbalance)[abs(desbalance) > tol_sam], collapse = ", "))
+    }
+}
+
+X_matrix <- as.matrix(chile_sam[p_names, s_names])
+make_matrix <- as.matrix(chile_sam[s_names, p_names])
+
+# --- Margen de comercio --------------------------------------------------------
+# Oferta: fila Act_* <- columna Margen_com (produccion del servicio de margen).
+# Demanda: fila Margen_com <- columnas prod_* (margen pagado por cada producto), con
+# la distribucion por tipo de uso del archivo de margenes (cuadros 24 y 25 del BCCh).
+mg_make <- sapply(s_names, function(s) sam_val(s, cat_mg))
+names(mg_make) <- s_names
+mg_prod_sam <- sapply(p_names, function(p) sam_val(cat_mg, p))
+names(mg_prod_sam) <- p_names
+
+mgc <- cfg$margen_comercio
+mg_tab <- read.csv(cfg$archivos$margenes, check.names = FALSE, stringsAsFactors = FALSE,
+                   fileEncoding = "UTF-8-BOM", row.names = 1)
+if (!all(rownames(mg_tab) %in% p_names))
+    stop("El archivo de margenes contiene productos que no estan en la SAM: ",
+         paste(setdiff(rownames(mg_tab), p_names), collapse = ", "))
+col_mg <- function(cols) {
+    v <- setNames(rep(0, length(p_names)), p_names)
+    cols <- unlist(cols)
+    if (!all(cols %in% colnames(mg_tab))) stop("Columnas faltantes en el archivo de margenes: ",
+                                               paste(setdiff(cols, colnames(mg_tab)), collapse = ", "))
+    v[rownames(mg_tab)] <- rowSums(as.matrix(mg_tab[, cols, drop = FALSE]))
+    v
+}
+MF_v <- col_mg(mgc$columnas_demanda_final %||% c("hogares", "gobierno", "inversion"))
+MI_v <- col_mg(mgc$columna_intermedio %||% "intermedio")
+ME_v <- col_mg(mgc$columna_exportaciones %||% "exportaciones")
+MV_v <- col_mg(mgc$columna_existencias %||% "var_exis")
+
+# Consistencia: total por producto del archivo = fila Margen_com de la SAM, y oferta = demanda
+tol_mg <- mgc$tolerancia_total %||% 1e-3
+dif_mg <- (MF_v + MI_v + ME_v + MV_v) - mg_prod_sam
+if (any(abs(dif_mg) > tol_mg)) stop("El archivo de margenes no coincide con la fila ", cat_mg, " de la SAM en: ",
+                                    paste(names(dif_mg)[abs(dif_mg) > tol_mg], collapse = ", "))
+if (abs(sum(mg_make) - sum(mg_prod_sam)) > tol_mg) stop("Oferta y demanda de margen distintas en la SAM")
+if (any(abs(MV_v) > tol_mg)) stop("El modelo supone existencias sin margen; el archivo registra margen en var_exis")
+if (mg_prod_sam["prod_otros"] > tol_mg) stop("prod_otros no admite margen en el .gcn")
+cat(sprintf("Margen de comercio total: %.1f (intermedio %.1f; demanda final %.1f; exportaciones %.1f)\n",
+            sum(mg_prod_sam), sum(MI_v), sum(MF_v), sum(ME_v)))
+cat("Actividades que producen el servicio de margen:\n")
+print(round(mg_make[mg_make > 0], 3))
+# ---------------------------------------------------------------------------
+
+# Zero out construction intermediate demand for SA sectors early, but save it to rebalance K
+sa_names_config <- cfg$conjuntos_gcn$SA$incluir
+sa_idx <- which(s_names %in% sa_names_config)
+prod_const_name <- cfg$tratamiento_ceros_estructurales$producto_construccion
+
+dropped_x <- X_matrix[prod_const_name, sa_names_config]
+X_matrix[prod_const_name, sa_names_config] <- 0
+cat(sprintf("Demanda intermedia de construccion trasladada al capital (sectores SA): %.4f\n",
+            sum(dropped_x)))
+
+pad_floor <- cfg$opciones_datos$piso_numerico
+# Produccion de cada actividad: productos mas servicio de margen
+V_sector_vals <- pmax(rowSums(make_matrix) + mg_make, cfg$opciones_datos$piso_actividad)
+
+# Extract SAM components using names from config
+cat_hogares <- cfg$cuentas_sam$instituciones$hogares
+cat_empresas <- cfg$cuentas_sam$instituciones$empresas
+cat_gobierno <- cfg$cuentas_sam$instituciones$gobierno
+cat_si <- cfg$cuentas_sam$ahorro_inversion$ahorro_inversion
+cat_varexis <- cfg$cuentas_sam$ahorro_inversion$variacion_existencias
+cat_row <- cfg$cuentas_sam$instituciones$resto_mundo
+cat_impadic <- cfg$cuentas_sam$impuestos$impuesto_adicional %||% "Imp_adic"
+
+D_m <- as.numeric(chile_sam[p_names, cat_hogares])
+G_m <- as.numeric(chile_sam[p_names, cat_gobierno])
+I_m <- as.numeric(chile_sam[p_names, cat_si])
+
+# Rebalance prod_const demand to maintain product row sum
+I_m[which(p_names == prod_const_name)] <- I_m[which(p_names == prod_const_name)] + sum(dropped_x)
+
+V_m <- as.numeric(chile_sam[p_names, cat_varexis])
+M_m <- as.numeric(chile_sam[cat_row, p_names])
+names(M_m) <- p_names
+E_m <- as.numeric(chile_sam[p_names, cat_row])
+names(E_m) <- p_names
+names(D_m) <- names(G_m) <- names(I_m) <- names(V_m) <- p_names
+
+X_sum <- rowSums(X_matrix)
+IVA_m <- as.numeric(chile_sam[cfg$cuentas_sam$impuestos$iva, p_names])
+Ar_m <- as.numeric(chile_sam[cfg$cuentas_sam$impuestos$arancel, p_names])
+names(IVA_m) <- names(Ar_m) <- p_names
+
+# El margen de cada uso no puede superar el uso a precios de comprador
+chk_mg_uso <- c(intermedio    = any(MI_v > X_sum + tol_mg),
+                demanda_final = any(MF_v > D_m + G_m + I_m + tol_mg),
+                exportaciones = any(ME_v > E_m + tol_mg))
+if (any(chk_mg_uso)) stop("Margen mayor que el uso a precios de comprador en: ",
+                          paste(names(chk_mg_uso)[chk_mg_uso], collapse = ", "))
+```
+
+## 1.1 Consistencia de conjuntos: YAML, SAM y .gcn
+
+```{r conjuntos_check}
+cj <- cfg$conjuntos_gcn
+gcn_path <- cfg$archivos$gcn %||% "../script/cge_calib_chile_17_sect_23_ivac.gcn"
+
+# Nidos de la utilidad de los hogares
+p_tab_nido <- cfg$utilidad_hogares$nido_unitario %||% "prod_Tabaco"
+pcon_yaml  <- setdiff(p_names, cj$Pcon$excluir_manual)
+
+# Conjuntos implicados por el YAML (misma regla que se usa mas abajo)
+sets_yaml <- list(
+    P         = p_names,
+    Pdom      = cj$Pdom$incluir,
+    Pdom_arm  = setdiff(cj$Pdom$incluir, cj$Pdom_arm$excluir_manual),
+    Pno_const = setdiff(p_names, cj$Pno_const$excluir_manual),
+    Pcon      = pcon_yaml,
+    Pcomb     = unlist(cj$Pcomb$incluir),
+    Presto    = setdiff(pcon_yaml, c(p_tab_nido, unlist(cj$Pcomb$incluir))),
+    P_Exp     = setdiff(p_names, cj$P_Exp$excluir_manual),
+    P_NExp    = cj$P_NExp$incluir,
+    SA        = cj$SA$incluir,
+    SB        = cj$SB$incluir,
+    S         = s_names,
+    PMinP     = cj$PMinP$incluir,
+    PdomNoC   = setdiff(cj$Pdom$incluir, prod_const_name)
+)
+
+# Estructura de la SAM: cada conjunto debe ser compatible con los ceros estructurales
+tol_z <- 1e-6
+chk_estr <- c(
+    Pdom_arm_con_M_positivo   = all(M_m[sets_yaml$Pdom_arm] > tol_z),
+    excluidos_arm_con_M_cero  = all(abs(M_m[setdiff(sets_yaml$Pdom, sets_yaml$Pdom_arm)]) < tol_z),
+    P_Exp_con_X_positivo      = all(E_m[sets_yaml$P_Exp] > tol_z),
+    P_NExp_con_X_cero         = all(abs(E_m[sets_yaml$P_NExp]) < tol_z),
+    Pcon_con_C_positivo       = all(D_m[sets_yaml$Pcon] > tol_z),
+    PNC_con_C_cero            = all(abs(D_m[cj$PNC$incluir]) < tol_z),
+    PNC_complemento_de_Pcon   = setequal(cj$PNC$incluir, setdiff(p_names, sets_yaml$Pcon)),
+    SA_SB_particion_de_S      = setequal(c(sets_yaml$SA, sets_yaml$SB), s_names) &&
+                                length(intersect(sets_yaml$SA, sets_yaml$SB)) == 0,
+    SB_usan_construccion      = all(X_matrix[prod_const_name, sets_yaml$SB] > tol_z),
+    # Nidos: {nido unitario}, Pcomb y Presto forman una particion de Pcon
+    nidos_particion_de_Pcon   = p_tab_nido %in% sets_yaml$Pcon &&
+                                all(sets_yaml$Pcomb %in% sets_yaml$Pcon) &&
+                                !(p_tab_nido %in% sets_yaml$Pcomb) &&
+                                setequal(c(p_tab_nido, sets_yaml$Pcomb, sets_yaml$Presto), sets_yaml$Pcon),
+    # Margen: solo productos de Pdom; el de exportaciones, solo en P_Exp
+    margen_solo_en_Pdom       = all(abs((MF_v + MI_v)[setdiff(p_names, sets_yaml$Pdom)]) < tol_z),
+    margen_export_solo_P_Exp  = all(abs(ME_v[setdiff(p_names, sets_yaml$P_Exp)]) < tol_z)
+)
+print(chk_estr)
+if (!all(chk_estr)) warning("Los conjuntos del YAML no calzan con la estructura de la SAM: ",
+                            paste(names(chk_estr)[!chk_estr], collapse = ", "))
+
+# Conjuntos declarados en el .gcn (indexsets) frente al YAML
+if (isTRUE(cfg$validaciones$verificar_conjuntos_gcn) && file.exists(gcn_path)) {
+    gcn_txt <- paste(sub("#.*$", "", readLines(gcn_path, warn = FALSE)), collapse = " ")
+    gcn_set <- function(nm) {
+        m <- regmatches(gcn_txt, regexpr(paste0("\\b", nm, "\\s*=\\s*\\{[^}]*\\}"), gcn_txt))
+        if (length(m) == 0) return(NULL)
+        el <- regmatches(m, gregexpr("'[^']+'", m))[[1]]
+        gsub("'", "", el)
+    }
+    dif_sets <- sapply(names(sets_yaml), function(nm) {
+        g <- gcn_set(nm)
+        if (is.null(g)) return("no declarado en el .gcn")
+        if (setequal(g, sets_yaml[[nm]])) "ok" else
+            paste0("solo YAML: {", paste(setdiff(sets_yaml[[nm]], g), collapse = ","),
+                   "}  solo GCN: {", paste(setdiff(g, sets_yaml[[nm]]), collapse = ","), "}")
+    })
+    print(data.frame(conjunto = names(dif_sets), estado = unname(dif_sets)), row.names = FALSE)
+    pnc_en_gcn <- sapply(cj$PNC$incluir, function(p)
+        grepl(paste0("D<'", p, "'>\\[\\]\\s*=\\s*dst_nc<'", p, "'>"), gcn_txt))
+    tab_en_gcn <- grepl(paste0("D<'", p_tab_nido, "'>\\[\\]\\s*/\\s*dst<'", p_tab_nido, "'>"), gcn_txt)
+    mg_en_gcn  <- grepl("block\\s+MARGEN", gcn_txt) && grepl("mu_f<", gcn_txt)
+    iva_en_gcn <- all(sapply(c("t_iva_h<", "t_iva_g<", "t_iva_i<", "t_iva_int<", "VAT_s<"),
+                             grepl, x = gcn_txt, fixed = TRUE))
+    if (any(dif_sets != "ok") || !all(pnc_en_gcn) || !tab_en_gcn || !mg_en_gcn || !iva_en_gcn) {
+        stop("Los conjuntos del .gcn no coinciden con el YAML (ver tabla). PNC sin identidad en CONSUMER: ",
+             paste(names(pnc_en_gcn)[!pnc_en_gcn], collapse = ", "),
+             if (!tab_en_gcn) paste0(". El nido unitario de la utilidad del .gcn no es ", p_tab_nido) else "",
+             if (!mg_en_gcn) ". El .gcn no tiene el bloque MARGEN con el margen de comercio" else "",
+             if (!iva_en_gcn) ". El .gcn no tiene las tasas de IVA por comprador" else "")
+    }
+}
+```
+
+## 1.2 Impuestos sobre productos
+
+```{r impuestos_productos}
+# --- IVA por comprador e impuesto adicional como cunas de precio ---------------
+# El IVA de cada producto se asigna a quien lo soporta: hogares (IVA_h), gobierno (IVA_g),
+# inversion (IVA_i) y cada actividad por sus insumos (IVA_int_mat, producto x actividad).
+# La tasa de cada comprador se expresa SIN impuesto, sobre el precio con margen y, en la
+# demanda final, con especifico:
+#     pq  = (p + margen + especifico) * (1 + t_iva_h + t_adic)     hogares
+#     pqg = (p + margen + especifico) * (1 + t_iva_g)              gobierno
+#     pqi = (p + margen + especifico) * (1 + t_iva_i)              inversion
+#     insumo p de la actividad s: (p + margen) * (1 + t_iva_int[p, s]) + especifico
+# cfg$iva$asignacion:
+#  - "por_comprador": montos del archivo iva_comprador (COU 2023 del BCCh).
+#  - "regla_tope"   : una tasa por producto comun a la demanda final, con tope t_cap; el
+#                     exceso va al uso intermedio con una tasa comun a las actividades.
+# En los productos de 'impuesto_adicional$productos' (bebidas), el exceso de la tasa de los
+# hogares sobre t_cap es el impuesto adicional ad valorem (t_adic), con la misma base.
+asig_iva <- cfg$iva$asignacion %||% "por_comprador"
+if (!asig_iva %in% c("por_comprador", "regla_tope"))
+    stop("iva$asignacion debe ser 'por_comprador' o 'regla_tope'; valor leido: ", asig_iva)
+t_cap   <- cfg$iva$tasa_max_demanda_final %||% 0.19
+p_adic  <- unlist(cfg$impuesto_adicional$productos)
+if (length(p_adic) && !all(p_adic %in% p_names)) stop("impuesto_adicional$productos con nombres no validos")
+es_adic <- p_names %in% p_adic
+if (any(es_adic & abs(G_m + I_m) > 1e-6))
+    stop("El impuesto adicional grava solo a los hogares en el .gcn y hay compras del gobierno o inversion en: ",
+         paste(p_names[es_adic & abs(G_m + I_m) > 1e-6], collapse = ", "))
+
+FD_m    <- D_m + G_m + I_m                       # demanda final gravada, precios de comprador
+ADIC_fd <- setNames(rep(0, length(p_names)), p_names)
+
+if (asig_iva == "regla_tope") {
+    FD_pos  <- pmax(FD_m, 0)
+    IVA_tot <- pmin(IVA_m, FD_pos * t_cap / (1 + t_cap))
+    B_adic  <- FD_pos - IVA_m                    # base imponible comun de las bebidas
+    if (any(es_adic & B_adic <= 1e-9)) stop("Base imponible no positiva en: ",
+                                            paste(p_names[es_adic & B_adic <= 1e-9], collapse = ", "))
+    t_tot_adic <- ifelse(es_adic, IVA_m / pmax(B_adic, 1e-9), 0)
+    IVA_tot[es_adic] <- (pmin(t_tot_adic, t_cap) * B_adic)[es_adic]
+    ADIC_fd[es_adic] <- (pmax(t_tot_adic - t_cap, 0) * B_adic)[es_adic]
+    base_fd  <- FD_pos - IVA_tot - ADIC_fd
+    t_com    <- ifelse(base_fd > 1e-9, IVA_tot / base_fd, 0)
+    t_adic_r <- ifelse(base_fd > 1e-9, ADIC_fd / base_fd, 0)
+    t_iva_h_r <- t_iva_g_r <- t_iva_i_r <- t_com
+    IVA_h <- D_m * t_com / (1 + t_com + t_adic_r)
+    IVA_g <- G_m * t_com / (1 + t_com + t_adic_r)
+    IVA_i <- I_m * t_com / (1 + t_com + t_adic_r)
+    # Residuo intermedio repartido en proporcion a las compras de cada actividad
+    IVA_res <- IVA_m - IVA_tot - ADIC_fd
+    if (any(IVA_res > 1e-6 & X_sum - IVA_res <= 1e-9))
+        stop("IVA residual sin base intermedia suficiente en: ",
+             paste(p_names[IVA_res > 1e-6 & X_sum - IVA_res <= 1e-9], collapse = ", "))
+    IVA_int_mat <- sweep(X_matrix, 1, ifelse(X_sum > 1e-9, IVA_res / X_sum, 0), "*")
+} else {
+    iva_tab <- read.csv(cfg$archivos$iva_comprador, check.names = FALSE, stringsAsFactors = FALSE,
+                        fileEncoding = "UTF-8-BOM", row.names = 1)
+    col_iva <- c("hogares", "gobierno", "inversion", s_names)
+    if (!setequal(rownames(iva_tab), p_names) || !all(col_iva %in% colnames(iva_tab)))
+        stop("El archivo iva_comprador no tiene los productos de la SAM o le faltan compradores: ",
+             paste(setdiff(col_iva, colnames(iva_tab)), collapse = ", "))
+    iva_tab <- as.matrix(iva_tab[p_names, col_iva])
+    tol_iva <- cfg$iva$tolerancia_total %||% 1e-3
+    dif_iva <- rowSums(iva_tab) - IVA_m
+    if (any(abs(dif_iva) > tol_iva)) stop("El archivo iva_comprador no coincide con la fila IVA de la SAM en: ",
+                                          paste(p_names[abs(dif_iva) > tol_iva], collapse = ", "))
+    if (any(iva_tab < -1e-9)) stop("El archivo iva_comprador contiene montos negativos")
+    IVA_h <- iva_tab[, "hogares"]; IVA_g <- iva_tab[, "gobierno"]; IVA_i <- iva_tab[, "inversion"]
+    IVA_int_mat <- iva_tab[, s_names]
+    # El consumo intermedio de construccion de los sectores SA se traslada a la formacion de
+    # capital (dropped_x): su IVA lo sigue.
+    IVA_i[prod_const_name] <- IVA_i[prod_const_name] + sum(IVA_int_mat[prod_const_name, sa_names_config])
+    IVA_int_mat[prod_const_name, sa_names_config] <- 0
+    # Bebidas: el exceso de la tasa de los hogares sobre t_cap es el impuesto adicional
+    B_h     <- D_m - IVA_h
+    if (any(es_adic & B_h <= 1e-9)) stop("Base imponible de los hogares no positiva en: ",
+                                         paste(p_names[es_adic & B_h <= 1e-9], collapse = ", "))
+    t_tot_h <- ifelse(es_adic, IVA_h / pmax(B_h, 1e-9), 0)
+    ADIC_fd[es_adic] <- (pmax(t_tot_h - t_cap, 0) * B_h)[es_adic]
+    IVA_h   <- IVA_h - ADIC_fd
+    tasa_de <- function(iva, compra, otro = 0) {
+        base <- compra - iva - otro
+        if (any(iva > 1e-6 & base <= 1e-9)) stop("IVA sin base de compra suficiente en: ",
+                                                 paste(p_names[iva > 1e-6 & base <= 1e-9], collapse = ", "))
+        ifelse(base > 1e-9, iva / pmax(base, 1e-9), 0)
+    }
+    t_iva_h_r <- tasa_de(IVA_h, D_m, ADIC_fd)
+    t_iva_g_r <- tasa_de(IVA_g, G_m)
+    t_iva_i_r <- tasa_de(IVA_i, I_m)
+    t_adic_r  <- tasa_de(ADIC_fd, D_m, IVA_h)
+    if (any(IVA_int_mat > 1e-6 & X_matrix - IVA_int_mat <= 1e-9))
+        stop("IVA intermedio mayor que la compra de insumos en alguna celda de iva_comprador")
+}
+names(IVA_h) <- names(IVA_g) <- names(IVA_i) <- names(ADIC_fd) <- p_names
+names(t_iva_h_r) <- names(t_iva_g_r) <- names(t_iva_i_r) <- names(t_adic_r) <- p_names
+dimnames(IVA_int_mat) <- list(p_names, s_names)
+# prod_otros no paga IVA (su bloque del .gcn fija pq = pqg = pqi = pint = p)
+if (sum(abs(c(IVA_h["prod_otros"], IVA_g["prod_otros"], IVA_i["prod_otros"], IVA_int_mat["prod_otros", ]))) > 1e-6)
+    stop("prod_otros no admite IVA en el .gcn")
+t_iva_h_r["prod_otros"] <- t_iva_g_r["prod_otros"] <- t_iva_i_r["prod_otros"] <- t_adic_r["prod_otros"] <- 0
+
+IVA_fd  <- IVA_h + IVA_g + IVA_i                 # IVA de la demanda final
+IVA_int <- rowSums(IVA_int_mat)                  # IVA no recuperado del uso intermedio
+stopifnot(max(abs(IVA_fd + ADIC_fd + IVA_int - IVA_m)) < 1e-3)
+
+diag_iva <- data.frame(
+    producto   = p_names,
+    IVA_SAM    = round(IVA_m, 1),
+    hogares    = round(IVA_h, 1),
+    adicional  = round(ADIC_fd, 1),
+    gobierno   = round(IVA_g, 1),
+    inversion  = round(IVA_i, 1),
+    intermedio = round(IVA_int, 1),
+    t_iva_h    = round(t_iva_h_r, 4),
+    t_adic     = round(t_adic_r, 4),
+    t_iva_g    = round(t_iva_g_r, 4),
+    t_iva_i    = round(t_iva_i_r, 4)
+)
+cat("\nIVA por comprador (asignacion:", asig_iva, "):\n")
+print(diag_iva, row.names = FALSE)
+iva_comp <- c(Hogares = sum(IVA_h), Gobierno = sum(IVA_g), Inversion = sum(IVA_i),
+              Intermedio = sum(IVA_int), Imp_adicional_bebidas = sum(ADIC_fd))
+cat("\nParticipacion en la fila IVA de la SAM (%):\n"); print(round(100 * iva_comp / sum(IVA_m), 2))
+cat("\nIVA no recuperado por actividad:\n"); print(round(colSums(IVA_int_mat), 1))
+# ---------------------------------------------------------------------------
+tar_r <- Ar_m / pmax(M_m, cfg$opciones_datos$piso_importaciones)
+
+# Aranceles: una tasa efectiva superior al arancel general sugiere impuestos
+# especificos registrados en la fila de aranceles (deben estar en Imptos_Espec).
+tar_max <- cfg$validaciones$tasa_maxima_arancel %||% 0.06
+if (any(tar_r > tar_max + 1e-6)) {
+    warning(sprintf("Tasa arancelaria efectiva mayor que %.1f%% en: %s. Revise si la fila de aranceles incluye impuestos especificos.",
+                    100 * tar_max, paste(sprintf("%s (%.1f%%)", p_names[tar_r > tar_max + 1e-6],
+                                                 100 * tar_r[tar_r > tar_max + 1e-6]), collapse = ", ")))
+}
+
+D_v <- D_m
+
+cat_trabajo <- unlist(cfg$cuentas_sam$factores$trabajo)
+cat_capital <- cfg$cuentas_sam$factores$capital
+
+K_vals <- as.numeric(chile_sam[cat_capital, s_names])
+
+# Rebalance K_vals to absorb the dropped construction intermediate demand
+K_vals[sa_idx] <- K_vals[sa_idx] + dropped_x
+K_vals <- pmax(K_vals, cfg$opciones_datos$piso_actividad)
+
+L_mat <- as.matrix(chile_sam[cat_trabajo, s_names])
+L_mat <- pmax(L_mat, cfg$opciones_datos$piso_actividad)
+rownames(L_mat) <- cat_trabajo
+colnames(L_mat) <- s_names
+
+Kh_val <- chile_sam[cat_hogares, cat_capital]
+Kf_val <- chile_sam[cfg$cuentas_sam$instituciones$empresas, cat_capital]
+Kg_val <- chile_sam[cat_gobierno, cat_capital]
+# El consumo intermedio de construccion de los sectores SA (en la SAM 2023, solo
+# Act_adm_pub) se traslada a la formacion de capital (I_m) y a la renta del capital
+# de esos sectores (K_vals). Esa renta adicional se asigna al gobierno: asi las
+# participaciones par_k_h + par_k_f + par_k_g suman 1, la renta del capital no tiene
+# fugas y el mayor gasto de inversion se financia con mayor ahorro publico, no con
+# ahorro externo. El ahorro externo y la balanza de pagos de la base replican la SAM.
+K_rebal_g <- sum(dropped_x)
+Kg_val <- Kg_val + K_rebal_g
+
+Lh_vals <- as.numeric(chile_sam[cat_hogares, cat_trabajo])
+names(Lh_vals) <- cat_trabajo
+
+# Ingreso de cada actividad: productos mas servicio de margen
+revenue_vals <- as.numeric(rowSums(make_matrix) + mg_make)
+
+cat_impprod <- cfg$cuentas_sam$impuestos$impuesto_produccion
+cat_impesp <- cfg$cuentas_sam$impuestos$impuestos_especificos
+
+t_pro_r <- as.numeric(chile_sam[cat_impprod, s_names]) / (revenue_vals + pad_floor)
+t_esp_r <- if (cat_impesp %in% rownames(chile_sam)) as.numeric(chile_sam[cat_impesp, s_names]) / (revenue_vals + pad_floor) else rep(0, length(s_names))
+
+net_rev <- revenue_vals * (1 - t_pro_r - t_esp_r)
+
+X_sum_crude <- colSums(X_matrix)
+VA_nom_crude <- pmax(net_rev - X_sum_crude, pad_floor)
+bk <- K_vals / (VA_nom_crude + pad_floor)
+
+bl_mat <- sweep(L_mat, 2, VA_nom_crude + pad_floor, "/")
+
+
+
+# Indices definition matching the GCN indexsets - Derived dynamically
+pdom_names_config <- cfg$conjuntos_gcn$Pdom$incluir
+pdom_idx     <- which(p_names %in% pdom_names_config)
+
+# pdom_arm_idx: Pdom_arm en el GCN (productos domesticos con importaciones positivas)
+pdom_arm_names_config <- setdiff(pdom_names_config, cfg$conjuntos_gcn$Pdom_arm$excluir_manual)
+pdom_arm_idx <- which(p_names %in% pdom_arm_names_config)
+
+pnoconst_names_config <- setdiff(p_names, cfg$conjuntos_gcn$Pno_const$excluir_manual)
+pnoconst_idx <- which(p_names %in% pnoconst_names_config)
+
+pcon_names_config <- setdiff(p_names, cfg$conjuntos_gcn$Pcon$excluir_manual)
+pcon_idx     <- which(p_names %in% pcon_names_config)
+
+pnc_names_config <- cfg$conjuntos_gcn$PNC$incluir
+pnc_idx      <- which(p_names %in% pnc_names_config)
+
+pexp_names_config <- setdiff(p_names, cfg$conjuntos_gcn$P_Exp$excluir_manual)
+pexp_idx     <- which(p_names %in% pexp_names_config)
+
+pnexp_names_config <- cfg$conjuntos_gcn$P_NExp$incluir
+pnexp_idx    <- which(p_names %in% pnexp_names_config)
+
+sa_names_config <- cfg$conjuntos_gcn$SA$incluir
+sa_idx       <- which(s_names %in% sa_names_config)
+
+sb_names_config <- cfg$conjuntos_gcn$SB$incluir
+sb_idx       <- which(s_names %in% sb_names_config)
+
+pminp_names_config <- cfg$conjuntos_gcn$PMinP$incluir
+pminp_idx    <- which(p_names %in% pminp_names_config)
+
+# Elasticidades de la utilidad CES anidada
+omega_val      <- cfg$elasticidades$utilidad_hogares_omega
+sigma_sup_val  <- cfg$elasticidades$utilidad_sigma_superior
+sigma_comb_val <- cfg$elasticidades$utilidad_sigma_combustibles
+if (is.null(sigma_sup_val) || is.null(sigma_comb_val))
+    stop("Faltan elasticidades$utilidad_sigma_superior o elasticidades$utilidad_sigma_combustibles en el YAML")
+if (any(abs(c(omega_val, sigma_sup_val, sigma_comb_val) - 1) < 1e-8))
+    stop("Las elasticidades de la CES no pueden valer 1 (caso Cobb-Douglas no implementado)")
+
+get_flow_values <- function(vals, name, idx1 = NULL, idx2 = NULL) {
+    res <- as.list(as.numeric(vals))
+    if (is.null(idx2)) names(res) <- paste0(name, "__", idx1)
+    else { grid <- expand.grid(idx1, idx2); names(res) <- paste0(name, "__", grid$Var1, "__", grid$Var2) }
+    return(res)
+}
+```
+
+
+## 2. Creación del Modelo gEcon
+
+```{r model_gen}
+model <- make_model(gcn_path)
+
+pshdata <- chile_sam[cat_hogares, cfg$cuentas_sam$impuestos$prestaciones_sociales]
+fact_row_in_k_data <- 0
+fact_row_in_l_data <- 0
+
+INGG_v_sam <- sum(chile_sam[cat_gobierno, !names(chile_sam) %in% c("Total")]) + K_rebal_g
+INGF_v_sam <- sum(chile_sam[cfg$cuentas_sam$instituciones$empresas, !names(chile_sam) %in% c("Total")])
+BTINC_v_sam <- sum(chile_sam[cat_hogares, !names(chile_sam) %in% c("Total")])
+
+FIRMTAX_v <- as.numeric(chile_sam[cfg$cuentas_sam$impuestos$impuesto_directo, cat_empresas])
+fit_val <- FIRMTAX_v / (Kf_val + pad_floor)
+# Base imponible del PIT: ingreso de los hogares antes de impuestos menos las
+# transferencias del gobierno (TRGOV), que no tributan (bloque GOB del .gcn).
+TRGOV_v_sam <- as.numeric(chile_sam[cat_hogares, cat_gobierno])
+BASE_PIT_v_sam <- BTINC_v_sam - TRGOV_v_sam
+pit_val <- as.numeric(chile_sam[cfg$cuentas_sam$impuestos$impuesto_directo, cat_hogares] / (BASE_PIT_v_sam + pad_floor))
+INC_v_sam <- BTINC_v_sam - chile_sam[cfg$cuentas_sam$impuestos$impuesto_directo, cat_hogares]
+
+# --- Sector externo e instituciones ---------------------------------------------
+# YROWF : renta de la inversion directa en el exterior recibida por las empresas
+#         (Empresas <- row), fija en moneda extranjera.
+# BASEF : base de las rentas distribuidas por las empresas. Con sw_dist = 1 es el
+#         ingreso neto del IDPC; con sw_dist = 0, el ingreso bruto.
+# ROWF  : rentas pagadas al resto del mundo (row <- Empresas).
+# TIA   : Impuesto Adicional de la LIR (Imp_adic <- row), tasa efectiva t_ia sobre
+#         ROWF. No confundir con TADIC (impuesto adicional a bebidas).
+# REMH  : remesas de los hogares al resto del mundo (row <- Hogares), proporcion
+#         del ingreso disponible.
+sw_dist_val <- cfg$sector_externo$distribucion_neta_idpc
+sw_dist_val <- if (is.null(sw_dist_val)) 1 else as.numeric(isTRUE(sw_dist_val))
+YROWF_v  <- sam_val(cat_empresas, cat_row)
+ROWF_v   <- sam_val(cat_row, cat_empresas)
+TIA_v    <- sam_val(cat_impadic, cat_row)
+REMH_v   <- sam_val(cat_row, cat_hogares)
+BASEF_v  <- INGF_v_sam - sw_dist_val * FIRMTAX_v
+t_ia_val <- TIA_v / (ROWF_v + pad_floor)
+
+por_trgov_val <- chile_sam[cat_hogares, cat_gobierno] / (INGG_v_sam + pad_floor)
+por_tremp_val <- chile_sam[cat_hogares, cat_empresas] / (BASEF_v + pad_floor)
+por_tr_f_g_val <- chile_sam[cat_gobierno, cat_empresas] / (BASEF_v + pad_floor)
+por_rowf_val <- ROWF_v / (BASEF_v + pad_floor)
+por_cont_soc_f_val <- chile_sam[cfg$cuentas_sam$instituciones$empresas, cfg$cuentas_sam$impuestos$contribuciones_sociales] / (chile_sam[cfg$cuentas_sam$impuestos$contribuciones_sociales, cat_hogares] + pad_floor)
+por_cont_soc_g_val <- chile_sam[cat_gobierno, cfg$cuentas_sam$impuestos$contribuciones_sociales] / (chile_sam[cfg$cuentas_sam$impuestos$contribuciones_sociales, cat_hogares] + pad_floor)
+por_pres_soc_f_val <- chile_sam[cfg$cuentas_sam$impuestos$prestaciones_sociales, cfg$cuentas_sam$instituciones$empresas] / (INGF_v_sam + pad_floor)
+por_pres_soc_g_val <- chile_sam[cfg$cuentas_sam$impuestos$prestaciones_sociales, cat_gobierno] / (INGG_v_sam + pad_floor)
+por_cont_h_val <- chile_sam[cfg$cuentas_sam$impuestos$contribuciones_sociales, cat_hogares] / (INC_v_sam + pad_floor)
+por_rem_val <- REMH_v / (INC_v_sam + pad_floor)
+
+INGF_v <- INGF_v_sam
+INGG_v <- INGG_v_sam
+BTINC_v <- BTINC_v_sam
+PITAX_v <- as.numeric(chile_sam[cfg$cuentas_sam$impuestos$impuesto_directo, cat_hogares])
+TREMP_v <- BASEF_v * por_tremp_val
+TRFG_v  <- BASEF_v * por_tr_f_g_val
+TRGOV_v <- INGG_v * por_trgov_val
+IVA_row_sum <- sum(as.numeric(chile_sam[cfg$cuentas_sam$impuestos$iva, p_names]))
+TADIC_sum <- sum(ADIC_fd)                  # impuesto adicional a bebidas (fila IVA de la SAM)
+VAT_sum <- IVA_row_sum - TADIC_sum         # IVA propiamente tal
+Arancel_sum <- sum(as.numeric(chile_sam[cfg$cuentas_sam$impuestos$arancel, p_names]))
+Activity_Tax_sum <- sum(as.numeric(chile_sam[cat_impprod, s_names]))
+Imptos_Espec_sum <- sum(as.numeric(chile_sam[cat_impesp, colnames(chile_sam) != "Total"]))
+Tax_v <- VAT_sum + TADIC_sum + PITAX_v + FIRMTAX_v + Activity_Tax_sum + Arancel_sum + Imptos_Espec_sum + TIA_v
+
+INC_v <- BTINC_v - PITAX_v
+CS_h_v <- INC_v * por_cont_h_val
+por_sav_h_val <- (INC_v - sum(D_v[pcon_idx]) - CS_h_v - REMH_v) / (INC_v + pad_floor)
+SAV_h_v <- INC_v * por_sav_h_val
+SAVf_v <- INGF_v - TREMP_v - TRFG_v - ROWF_v - INGF_v * por_pres_soc_f_val - FIRMTAX_v
+SAVg_v <- INGG_v - (sum(G_m) + (INGG_v * por_trgov_val) + INGG_v * por_pres_soc_g_val)
+Nominal_I_Total <- sum(I_m) + sum(V_m)
+# Ahorro externo de la base (en moneda extranjera; exr = 1 en la base): cierra el
+# equilibrio ahorro-inversion.
+SAVext_v <- Nominal_I_Total - (SAV_h_v + SAVf_v + SAVg_v)
+
+# Prestaciones sociales: lo pagado por empresas y gobierno debe igualar lo recibido
+# por los hogares (PSh es endogeno en el .gcn).
+chk_pres_soc <- INGF_v * por_pres_soc_f_val + INGG_v * por_pres_soc_g_val - as.numeric(pshdata)
+cat(sprintf("Prestaciones sociales pagadas - recibidas (base): %.6f\n", chk_pres_soc))
+stopifnot(abs(chk_pres_soc) < 1e-4)
+
+# Ahorro de cada institucion: el calibrado debe coincidir con la fila S-I de la SAM
+chk_ahorro <- c(
+    Hogares  = SAV_h_v  - sam_val(cat_si, cat_hogares),
+    Empresas = SAVf_v   - sam_val(cat_si, cat_empresas),
+    Gobierno = SAVg_v   - (sam_val(cat_si, cat_gobierno) + K_rebal_g),   # incluye el traslado de construccion
+    RM       = SAVext_v - sam_val(cat_si, cat_row))
+cat("Ahorro calibrado - SAM (fila S-I):\n"); print(round(chk_ahorro, 6))
+if (any(abs(chk_ahorro) > 1e-3)) warning("El ahorro calibrado no coincide con la fila S-I de la SAM; revisar chk_ahorro.")
+
+# Numerario: IPC (valor configurable para la prueba de homogeneidad)
+cpi_num_val <- cfg$cierre_macro$valor_numerario %||% 1.0
+
+sigma_q_val <- cfg$elasticidades$armington_sigma_q
+sigma_t_val <- cfg$elasticidades$cet_sigma_t
+rho_q_val <- (sigma_q_val - 1) / sigma_q_val
+rho_t_val <- (sigma_t_val + 1) / sigma_t_val
+
+# Produccion de bienes a precio basico (la SAM ya no incluye el margen en make_matrix)
+Z_v <- as.numeric(colSums(make_matrix))
+names(Z_v) <- p_names
+D_v <- D_m
+I_v <- I_m
+
+# --- Exportaciones a valor productor ------------------------------------------
+# La SAM registra las exportaciones a valor FOB, que incluye el margen de comercio
+# de exportacion. La CET reparte la produccion entre ventas domesticas y
+# exportaciones a precio productor: EX se mide a valor productor (FOB - margen) y
+# pworlde = FOB / (FOB - margen), de modo que pe = pworlde - mu_e = 1 en la base y
+# el valor FOB es pworlde * exr * EX.
+E_prod  <- E_m - ME_v
+E_v     <- pmax(E_prod, 1e-5)
+pworlde_v <- ifelse(E_prod > 1e-9, E_m / E_prod, 1)
+mu_e_v    <- ifelse(E_prod > 1e-9, ME_v / E_v, 0)
+names(E_prod) <- names(E_v) <- names(pworlde_v) <- names(mu_e_v) <- p_names
+M_v <- pmax(M_m, 1e-5)
+
+DS_v <- Z_v - E_prod
+DS_v <- pmax(DS_v, 1.0)
+DS_v["prod_otros"] <- 0
+
+cet_ratio <- (DS_v / pmax(E_v, 1e-6))^(1/sigma_t_val)
+gamma_e_v <- cet_ratio / (1 + cet_ratio)
+# Cota numerica de los parametros de participacion: 1e-12 (y no 1e-6) para que no se
+# recorten con elasticidades bajas; con sigma_t = 0.6, gamma_e de prod_serv_pers es
+# 1 - 9e-7 (DS/E = 4.222) y un recorte en 1 - 1e-6 impide replicar la SAM.
+gamma_e_v <- pmax(pmin(gamma_e_v, 1 - 1e-12), 1e-12)
+
+pm_base <- 1.0 * (1.0 + tar_r)
+arm_ratio <- pm_base * (M_v / pmax(DS_v, 1e-6))^(1/sigma_q_val)
+delta_m_v <- arm_ratio / (1 + arm_ratio)
+delta_m_v <- pmax(pmin(delta_m_v, 1 - 1e-12), 1e-12)
+
+# Absorcion domestica valorada SIN IVA ni impuesto adicional (cunas de precio)
+TD_Dom_initial <- as.numeric((D_m + G_m + I_m - IVA_fd - ADIC_fd) + V_m + (rowSums(X_matrix) - IVA_int))
+names(TD_Dom_initial) <- p_names
+ImpEsp_p_v <- as.numeric(chile_sam[cat_impesp, p_names])
+names(ImpEsp_p_v) <- p_names
+Ar_v <- as.numeric(chile_sam[cfg$cuentas_sam$impuestos$arancel, p_names])
+# Oferta a precio basico (con arancel): TD_comprador - IVA - TADIC - TESP - margen de los
+# usos internos (el margen de exportacion no forma parte de la absorcion interna)
+Q_v <- TD_Dom_initial - ImpEsp_p_v - MF_v - MI_v - MV_v
+Q_v["prod_otros"] <- M_v["prod_otros"]
+
+p_base  <- (DS_v + pm_base * M_v) / pmax(Q_v, 1e-6)
+pz_base <- (DS_v + E_v) / pmax(Z_v, 1e-6)
+
+p_base["prod_otros"]   <- pm_base["prod_otros"]
+pz_base["prod_otros"]  <- pm_base["prod_otros"]
+# prod_adm_pub: sin importaciones -> precio compuesto = precio domestico (p = pd = pz)
+p_base["prod_adm_pub"] <- DS_v["prod_adm_pub"] / pmax(Q_v["prod_adm_pub"], 1e-6)
+names(p_base) <- names(pz_base) <- p_names
+
+# --- Impuestos especificos como impuesto por unidad fisica ---------------------
+# Pagan el especifico la demanda final (hogares, gobierno, inversion) y, en los
+# productos de tesp$productos_uso_intermedio, el uso intermedio con el monto
+# kappa_e * tau_e por unidad. Existencias y exportaciones no lo pagan.
+#     pq, pqg, pqi = (p + mu_f * pmg + tau_e) * (1 + tasa de IVA del comprador)
+#     insumo       = (p + mu_i * pmg) * (1 + t_iva_int[s]) + kappa_e * tau_e
+#     TESP = tau_e * (FD + kappa_e * XI)
+# Con el margen separado, las cantidades fisicas son FD = (FD_neto - MF) / (p + tau_e)
+# y XI = (XI_neto - MI) / (p + kappa_e * tau_e), donde FD_neto y XI_neto son los valores
+# de la SAM netos de IVA e impuesto adicional y MF, MI los margenes de cada uso. tau_e
+# resuelve
+#     tau_e * A / (p + tau_e) + kappa_e * tau_e * B / (p + kappa_e * tau_e) = TESP_SAM,
+# con A = FD_neto - MF y B = XI_neto - MI.
+# kappa_e resulta de la fraccion recuperada rho del impuesto bruto, que recae solo en el
+# uso intermedio: (1 - kappa_e) * XI = rho * (FD + XI). Sin recuperacion, kappa_e = 1;
+# en los productos cuyo uso intermedio no paga el impuesto, kappa_e = 0 y
+#     tau_e = p * TESP / (A - TESP).
+p_te_int <- unlist(cfg$tesp$productos_uso_intermedio)
+if (length(p_te_int) && !all(p_te_int %in% pdom_names_config))
+    stop("tesp$productos_uso_intermedio contiene productos fuera de Pdom")
+rho_rec <- setNames(rep(0, length(p_names)), p_names)
+rr_cfg  <- cfg$tesp$recuperacion_uso_intermedio
+if (length(rr_cfg)) {
+    if (!all(names(rr_cfg) %in% p_te_int))
+        stop("tesp$recuperacion_uso_intermedio contiene productos que no estan en productos_uso_intermedio")
+    rho_rec[names(rr_cfg)] <- unlist(rr_cfg)
+}
+
+FD_neto <- FD_m - IVA_fd - ADIC_fd
+XI_neto <- X_sum - IVA_int
+names(FD_neto) <- names(XI_neto) <- p_names
+# Valores netos de IVA y de margen: (p + tau_e) * FD y (p + kappa_e * tau_e) * XI
+FD_nm <- FD_neto - MF_v
+XI_nm <- XI_neto - MI_v
+names(FD_nm) <- names(XI_nm) <- p_names
+
+tau_e_v   <- setNames(rep(0, length(p_names)), p_names)
+kappa_e_v <- setNames(rep(0, length(p_names)), p_names)
+resolver_tau <- function(Tp, A, B, pb, kap) {
+    f <- function(t) t * A / (pb + t) + kap * t * B / (pb + kap * t) - Tp
+    up <- 1e6 * pb
+    if (f(up) <= 0) return(NA_real_)
+    uniroot(f, c(0, up), tol = 1e-13 * pb, maxiter = 1000)$root
+}
+for (pp in p_names[ImpEsp_p_v > 1e-9 & p_names %in% pdom_names_config]) {
+    Tp <- ImpEsp_p_v[pp]; A <- FD_nm[pp]; B <- XI_nm[pp]; pb <- p_base[pp]
+    if (!(pp %in% p_te_int)) {
+        if (A - Tp <= 1e-9) stop("El impuesto especifico excede la demanda final neta de IVA y margen en ", pp,
+                                 ". Considere incluirlo en tesp$productos_uso_intermedio.")
+        tau_e_v[pp] <- pb * Tp / (A - Tp)
+        next
+    }
+    kap <- 1
+    for (it in 1:500) {
+        tau <- resolver_tau(Tp, A, B, pb, kap)
+        if (is.na(tau)) stop("El impuesto especifico excede la absorcion interna gravada en ", pp)
+        Fp <- A / (pb + tau); Xp <- B / (pb + kap * tau)
+        kap_n <- 1 - rho_rec[pp] * (Fp + Xp) / Xp
+        if (kap_n <= 0) stop("La recuperacion del especifico supera el impuesto bruto del uso intermedio en ", pp)
+        conv <- abs(kap_n - kap) < 1e-13
+        kap <- kap_n
+        if (conv) break
+    }
+    tau_e_v[pp]   <- resolver_tau(Tp, A, B, pb, kap)
+    kappa_e_v[pp] <- kap
+}
+tau_e_v["prod_otros"] <- 0; kappa_e_v["prod_otros"] <- 0
+
+# --- Cantidades fisicas de la demanda final e intermedia y coeficientes de margen ---
+# FD_fis y XI_fis valen para todos los productos (con tau_e = 0 donde no hay especifico).
+# mu_f = MF / FD_fis y mu_i = MI / XI_fis: unidades de servicio de margen (pmg = 1 en la
+# base) por unidad fisica de demanda final y de uso intermedio.
+FD_fis <- ifelse(FD_nm > 1e-12, FD_nm / (p_base + tau_e_v), 0)
+XI_fis <- ifelse(XI_nm > 1e-12, XI_nm / (p_base + kappa_e_v * tau_e_v), 0)
+mu_f_v <- ifelse(FD_fis > 1e-12, MF_v / FD_fis, 0)
+mu_i_v <- ifelse(XI_fis > 1e-12, MI_v / XI_fis, 0)
+names(FD_fis) <- names(XI_fis) <- names(mu_f_v) <- names(mu_i_v) <- p_names
+mu_f_v["prod_otros"] <- 0; mu_i_v["prod_otros"] <- 0
+
+# Base fisica y recaudacion de especificos por componente en el ano base
+FD_fis_e   <- ifelse(tau_e_v > 0, FD_fis, 0)
+XI_fis_e   <- ifelse(tau_e_v > 0, XI_fis, 0)
+TESP_fd_v  <- tau_e_v * FD_fis_e
+TESP_int_v <- kappa_e_v * tau_e_v * XI_fis_e
+TESP_rec_v <- (1 - kappa_e_v) * tau_e_v * XI_fis_e * (names(tau_e_v) %in% p_te_int)
+
+# Tasa media del IVA no recuperado en el uso intermedio, sobre el precio con margen (solo
+# diagnostico): (p + mu_i) * XI = XI_neto - TESP_int. El modelo usa t_iva_int_mat.
+t_iva_int_r <- ifelse(XI_neto - TESP_int_v > 1e-9, IVA_int / (XI_neto - TESP_int_v), 0)
+names(t_iva_int_r) <- p_names
+t_iva_int_r["prod_otros"] <- 0
+
+cat("\nDiagnostico impuestos especificos (por unidad fisica; demanda final y uso intermedio):\n")
+sel_e <- tau_e_v > 0
+print(data.frame(
+    producto        = p_names[sel_e],
+    TESP_SAM        = round(ImpEsp_p_v[sel_e], 1),
+    TESP_DF         = round(TESP_fd_v[sel_e], 1),
+    TESP_intermedio = round(TESP_int_v[sel_e], 1),
+    bruto           = round((TESP_fd_v + TESP_int_v + TESP_rec_v)[sel_e], 1),
+    recuperado      = round(TESP_rec_v[sel_e], 1),
+    tau_e           = round(tau_e_v[sel_e], 5),
+    kappa_e         = round(kappa_e_v[sel_e], 4),
+    carga_DF        = round((tau_e_v / (p_base + mu_f_v + tau_e_v))[sel_e], 4),
+    carga_int       = round((kappa_e_v * tau_e_v / (p_base + mu_i_v + kappa_e_v * tau_e_v))[sel_e], 4),
+    t_iva_int       = round(t_iva_int_r[sel_e], 4)), row.names = FALSE)
+cat("carga_DF / carga_int: especifico como fraccion del precio sin IVA (con margen) en la demanda final y en el uso intermedio.\n")
+
+# Precios de comprador (demanda final) e insumo intermedio en el ano base
+pf_base    <- p_base + mu_f_v + tau_e_v                  # demanda final, sin IVA
+pq_base    <- pf_base * (1 + t_iva_h_r + t_adic_r)       # hogares
+pqg_base   <- pf_base * (1 + t_iva_g_r)                  # gobierno
+pqi_base   <- pf_base * (1 + t_iva_i_r)                  # inversion
+pbint_base <- p_base + mu_i_v                            # base del IVA de los insumos
+pint_base  <- pbint_base + kappa_e_v * tau_e_v           # insumos, sin IVA
+names(pq_base) <- names(pqg_base) <- names(pqi_base) <- names(pbint_base) <- names(pint_base) <- p_names
+
+cat("\nDiagnostico del margen de comercio (pmg = 1 en la base):\n")
+sel_m <- (MF_v + MI_v + ME_v) > 1e-9
+print(data.frame(
+    producto      = p_names[sel_m],
+    margen_SAM    = round(mg_prod_sam[sel_m], 1),
+    MI            = round(MI_v[sel_m], 1),
+    MF            = round(MF_v[sel_m], 1),
+    ME            = round(ME_v[sel_m], 1),
+    mu_i          = round(mu_i_v[sel_m], 4),
+    mu_f          = round(mu_f_v[sel_m], 4),
+    mu_e          = round(mu_e_v[sel_m], 4),
+    pworlde       = round(pworlde_v[sel_m], 4),
+    margen_pq_pct = round(100 * (mu_f_v / pq_base)[sel_m], 2)), row.names = FALSE)
+cat("mu_x: unidades de margen por unidad fisica; margen_pq_pct: margen como % del precio de comprador final.\n")
+
+at_v <- (Z_v / pz_base) / (gamma_e_v * E_v^rho_t_val + (1 - gamma_e_v) * DS_v^rho_t_val)^(1/rho_t_val)
+aq_v <- (Q_v / p_base) / (delta_m_v * M_v^rho_q_val + (1 - delta_m_v) * DS_v^rho_q_val)^(1/rho_q_val)
+
+por_sav_h_val <- as.numeric((INC_v - sum(D_v[pcon_idx] / p_base[pcon_idx] * p_base[pcon_idx]) - CS_h_v - REMH_v) / (INC_v + pad_floor))
+SAV_h_v <- INC_v * por_sav_h_val
+
+# Insumos en unidades fisicas (compra neta de IVA / precio sin IVA) y tasa por celda
+X_phys <- sweep(X_matrix - IVA_int_mat, 1, pint_base, "/")
+X_base <- sweep(X_phys, 1, pbint_base, "*")
+t_iva_int_mat <- IVA_int_mat
+t_iva_int_mat[] <- ifelse(X_base > 1e-12, IVA_int_mat / pmax(X_base, 1e-12), 0)
+VAT_s_v <- colSums(IVA_int_mat)
+D_phys <- D_v / pq_base
+
+D_con_phys <- D_phys[pcon_idx]
+names(D_con_phys) <- p_names[pcon_idx]
+
+# --- Utilidad CES anidada en forma de participaciones calibradas ---------------
+# U = u_bar * [ th_tab * (D_tab/dst_tab)^r0
+#             + th_comb  * (sum_c th_c (D_c/dst_c)^rc)^(r0/rc)
+#             + th_resto * (sum_r th_r (D_r/dst_r)^rr)^(r0/rr) ]^(1/r0)
+# con r = (sigma - 1)/sigma. th son participaciones en el gasto de la base y dst las
+# cantidades de la base (Rutherford, 1995). En la base U = u_bar = gasto de consumo y
+# el multiplicador de la restriccion presupuestaria vale U / gasto = 1.
+p_comb  <- sets_yaml$Pcomb
+p_resto <- sets_yaml$Presto
+gasto_c <- D_con_phys * pq_base[pcon_idx]
+names(gasto_c) <- p_names[pcon_idx]
+E_c     <- sum(gasto_c)
+th_tab_val   <- as.numeric(gasto_c[p_tab_nido]) / E_c
+th_comb_val  <- sum(gasto_c[p_comb]) / E_c
+th_resto_val <- sum(gasto_c[p_resto]) / E_c
+th_comb_v    <- gasto_c[p_comb]  / sum(gasto_c[p_comb])
+th_resto_v   <- gasto_c[p_resto] / sum(gasto_c[p_resto])
+U_val      <- E_c
+lambda_val <- 1
+
+# Elasticidades precio propias no compensadas implicitas en la base:
+# e_ii = -sigma_n (1 - s_i|n) - sigma_sup s_i|n (1 - S_n) - s_i
+nido_c  <- ifelse(names(gasto_c) == p_tab_nido, "tabaco",
+                  ifelse(names(gasto_c) %in% p_comb, "combustibles", "resto"))
+gasto_n <- tapply(gasto_c, nido_c, sum)
+s_i     <- gasto_c / E_c
+s_in    <- gasto_c / gasto_n[nido_c]
+S_n     <- gasto_n[nido_c] / E_c
+sig_n   <- c(tabaco = sigma_sup_val, combustibles = sigma_comb_val, resto = omega_val)[nido_c]
+e_ii    <- -sig_n * (1 - s_in) - sigma_sup_val * s_in * (1 - S_n) - s_i
+cat(sprintf("\nUtilidad CES anidada: sigma_superior = %.2f, sigma_combustibles = %.2f, omega (resto) = %.2f\n",
+            sigma_sup_val, sigma_comb_val, omega_val))
+print(data.frame(producto = names(gasto_c), nido = nido_c,
+                 part_gasto_pct = round(100 * s_i, 3), part_nido = round(s_in, 4),
+                 elast_precio_propia = round(e_ii, 3)), row.names = FALSE)
+
+# IPC (Laspeyres): canasta fisica de consumo de hogares de la base; vale 1 en la base
+cpi_den_val <- sum(D_con_phys * pq_base[pcon_idx])
+
+net_rev <- revenue_vals * (1.0 - t_pro_r - t_esp_r)
+
+# Participaciones de produccion: productos (make_share) y servicio de margen (mshare_mg)
+make_share <- t(make_matrix / V_sector_vals)
+mshare_mg_v <- mg_make / V_sector_vals
+names(mshare_mg_v) <- s_names
+pz_activity_base <- apply(make_share, 2, function(col) sum(col * pz_base)) + mshare_mg_v * 1.0
+V_phys <- V_sector_vals / pz_activity_base
+
+io_matrix <- sweep(X_phys, 2, V_phys + pad_floor, "/")
+io_matrix <- pmax(io_matrix, 0)
+
+X_nom_by_sector <- colSums(sweep(X_phys, 1, pint_base, "*")) + VAT_s_v   # = colSums(X_matrix)
+stopifnot(max(abs(X_nom_by_sector - colSums(X_matrix))) < 1e-6)
+VA_nom <- pmax(net_rev - X_nom_by_sector, pad_floor)
+
+bk <- K_vals / (VA_nom + pad_floor)
+bl_mat <- sweep(L_mat, 2, VA_nom + pad_floor, "/")
+
+gamma_v <- numeric(length(s_names))
+for (i in seq_along(s_names)) {
+    gamma_v[i] <- V_phys[i] / (
+      (K_vals[i]^bk[i]) *
+      prod(L_mat[, i]^bl_mat[, i]) +
+      pad_floor
+   )
+}
+
+Z0_v <- pmax(Z_v / pz_base, 1e-6)
+
+u_base_val <- unlist(cfg$cierre_macro$tasa_desempleo_base)
+if (length(u_base_val) == 1) {
+    u_base_val <- setNames(rep(u_base_val, length(cat_trabajo)), cat_trabajo)
+} else {
+    u_base_val <- u_base_val[cat_trabajo]
+}
+phi_val <- cfg$elasticidades$wage_curve_phi
+
+psi_val <- cfg$elasticidades$capital_curve_psi
+
+eps_val <- cfg$elasticidades$participacion_epsilon
+
+# Capital efectivamente utilizado en la base (SAM) y capacidad instalada.
+# La SAM registra capital utilizado: KD_base = k_used_data_val. La capacidad
+# instalada es KTOT = KD_base / u_k_base, con u_k_base tomado del YAML (IMCE).
+k_used_data_val <- sum(K_vals) + chile_sam[cat_row, cat_capital]
+stopifnot(abs(chile_sam[cat_row, cat_capital]) < 1e-9)   # ver nota sobre fuga a row
+uk_base_val <- cfg$cierre_macro$utilizacion_capital_base %||% 1.0
+stopifnot(is.numeric(uk_base_val), length(uk_base_val) == 1,
+          uk_base_val > 0, uk_base_val <= 1)
+k_total_data_val <- k_used_data_val / uk_base_val
+# pk_base = 1  =>  pk_pot = pk_base / u_k_base^psi = u_k_base^(-psi)
+# (depende de psi: si psi cambia, pk_pot_calib debe recalcularse)
+pk_pot_calib_val <- uk_base_val^(-psi_val)
+
+# Trabajo. La demanda de trabajo de las actividades (L_totals) se paga a los
+# hogares residentes (par_l_h) y a no residentes (par_l_out, row <- Trabajo).
+# L_row_vals es la remuneracion recibida desde el resto del mundo (Trabajo <- row),
+# que se suma a la demanda (cero en la SAM 2023).
+L_totals <- rowSums(L_mat)
+L_row_vals <- sapply(cat_trabajo, function(l) sam_val(l, cat_row))
+L_out_vals <- sapply(cat_trabajo, function(l) sam_val(cat_row, l))
+names(L_row_vals) <- names(L_out_vals) <- cat_trabajo
+
+l_total_data_vals <- L_totals + L_row_vals
+l_force_data_vals <- l_total_data_vals / (1 - u_base_val)
+LROWP_v <- sum(L_out_vals)
+
+chk_lab <- Lh_vals + L_out_vals - l_total_data_vals
+if (any(abs(chk_lab) > 1e-3)) warning("Remuneraciones de hogares + pagadas al RM distintas de la demanda de trabajo: ",
+                                     paste(sprintf("%s=%.4f", names(chk_lab), chk_lab), collapse = ", "))
+
+# Pagos netos al resto del mundo y balanza de pagos de la base (exr = 1):
+# SAVext = M - X + RNROW, con M a precios CIF sin aranceles y X a valor FOB.
+RNROW_v <- ROWF_v + LROWP_v + REMH_v - TIA_v - YROWF_v
+chk_bdp_sam <- SAVext_v - (sum(M_m) - sum(E_m) + RNROW_v)
+cat(sprintf("Balanza de pagos de la base: SAVext - (M - X + RNROW) = %.6f\n", chk_bdp_sam))
+if (abs(chk_bdp_sam) > 1e-3) warning("La balanza de pagos de la base no cierra; revisar la cuenta row de la SAM.")
+
+w_pot_calib_vals <- (1 - u_base_val)^(-phi_val)
+names(w_pot_calib_vals) <- cat_trabajo
+
+# Servicio de margen en la base: oferta (Act_com_hot_rest) = demanda (QMG)
+QMG_v <- sum(mg_make)
+
+
+par_flat <- unlist(list(
+    get_flow_values(l_total_data_vals, "l_total_data", cat_trabajo),
+    get_flow_values(l_force_data_vals, "l_force_data", cat_trabajo),
+    get_flow_values(rep(phi_val, length(cat_trabajo)), "phi", cat_trabajo),
+    get_flow_values(rep(eps_val, length(cat_trabajo)), "epsilon", cat_trabajo),
+    get_flow_values(w_pot_calib_vals, "w_pot_calib", cat_trabajo),
+    get_flow_values(Lh_vals / (l_total_data_vals + pad_floor), "par_l_h", cat_trabajo),
+    get_flow_values(L_row_vals / (l_total_data_vals + pad_floor), "par_l_row", cat_trabajo),
+    get_flow_values(L_out_vals / (l_total_data_vals + pad_floor), "par_l_out", cat_trabajo),
+
+    # Utilidad CES anidada (participaciones calibradas)
+    omega = omega_val, sigma_sup = sigma_sup_val, sigma_comb = sigma_comb_val,
+    u_bar = U_val, th_tab = th_tab_val, th_comb = th_comb_val, th_resto = th_resto_val,
+    get_flow_values(th_comb_v,  "th", p_comb),
+    get_flow_values(th_resto_v, "th", p_resto),
+
+    sigma_q = sigma_q_val, sigma_t = sigma_t_val,
+    k_total_data = k_total_data_val,
+    # participaciones sobre el capital UTILIZADO (Kx = KD * par_k_x suman KD)
+    par_k_h = Kh_val / (k_used_data_val + pad_floor),
+    par_k_f = Kf_val / (k_used_data_val + pad_floor),
+    par_k_g = Kg_val / (k_used_data_val + pad_floor),
+    psi = psi_val, pk_pot_calib = pk_pot_calib_val,
+
+    por_cont = por_cont_h_val, por_sav = por_sav_h_val, por_rem = por_rem_val,
+    trgov_data = TRGOV_v, por_tremp = por_tremp_val, por_tr_f_g = por_tr_f_g_val,
+    por_rowf = por_rowf_val, sw_dist = sw_dist_val, yrowf_data = YROWF_v, t_ia = t_ia_val,
+    por_cont_soc_f = por_cont_soc_f_val, por_cont_soc_g = por_cont_soc_g_val,
+    por_pres_soc_f = por_pres_soc_f_val, por_pres_soc_g = por_pres_soc_g_val,
+    pit = pit_val, fit = fit_val,
+    # Tasas de la base: normalizan las curvas de oferta netas de impuestos
+    pit_base = pit_val, fit_base = fit_val,
+    fact_row_in_k_data = as.numeric(fact_row_in_k_data),
+    fact_row_in_l_data = as.numeric(fact_row_in_l_data),
+    SAVext_target = SAVext_v,
+    # Numerario IPC
+    cpi_den = cpi_den_val, cpi_num = cpi_num_val,
+    # Bloque CIERRE: la calibracion se hace siempre con el cierre vigente
+    # (inversion determinada por el ahorro y ahorro publico residual). SAVg_target
+    # solo opera con sw_g = 1 o sw_tr = 1 (eval_cierres_17_sect_23.Rmd).
+    sw_joh = 0, sw_g = 0, sw_tr = 0, SAVg_target = SAVg_v,
+    get_flow_values(D_con_phys, "cpi_q", p_names[pcon_idx]),
+    get_flow_values(io_matrix[pnoconst_idx, sa_idx, drop=FALSE], "io", p_names[pnoconst_idx], s_names[sa_idx]),
+    get_flow_values(io_matrix[, sb_idx, drop=FALSE],        "io", p_names,          s_names[sb_idx]),
+    get_flow_values(gamma_e_v[pexp_idx], "gamma_e", p_names[pexp_idx]),
+    get_flow_values(at_v[pexp_idx], "at", p_names[pexp_idx]),
+    # Z0: valor fisico base de Z para escalar la restriccion CET (reduce residuo absoluto)
+    get_flow_values(Z0_v[pexp_idx], "Z0", p_names[pexp_idx]),
+    # delta_m y aq: solo para Pdom_arm (productos con M_base > 0)
+    # prod_adm_pub usa el bloque PROD_ADM_PUB_ARM con M = 0, sin Armington CES
+    get_flow_values(delta_m_v[pdom_arm_idx], "delta_m", p_names[pdom_arm_idx]),
+    get_flow_values(aq_v[pdom_arm_idx], "aq", p_names[pdom_arm_idx]),
+    # dst: cantidades fisicas de consumo de la base (normalizan la utilidad anidada)
+    get_flow_values(D_con_phys, "dst", p_names[pcon_idx]),
+    get_flow_values(rep(1e-6, length(pnc_idx)), "dst_nc", p_names[pnc_idx]),
+    # IVA por comprador. t_iva_int usa las mismas combinaciones producto x actividad que io
+    get_flow_values(t_iva_h_r[pdom_idx], "t_iva_h", p_names[pdom_idx]),
+    get_flow_values(t_iva_g_r[pdom_idx], "t_iva_g", p_names[pdom_idx]),
+    get_flow_values(t_iva_i_r[pdom_idx], "t_iva_i", p_names[pdom_idx]),
+    get_flow_values(t_iva_int_mat[pnoconst_idx, sa_idx, drop=FALSE], "t_iva_int", p_names[pnoconst_idx], s_names[sa_idx]),
+    get_flow_values(t_iva_int_mat[, sb_idx, drop=FALSE],        "t_iva_int", p_names,          s_names[sb_idx]),
+    get_flow_values(t_adic_r[pdom_idx], "t_adic", p_names[pdom_idx]),
+    get_flow_values(tar_r, "tar_rate", p_names),
+    # Precio mundial de las exportaciones: FOB / valor productor (1 si no hay margen)
+    get_flow_values(pworlde_v, "pworlde", p_names),
+    get_flow_values(rep(1, length(p_names)), "pworldm", p_names),
+    get_flow_values(t_pro_r, "tps", s_names),
+    get_flow_values(t_esp_r, "tes", s_names),
+    get_flow_values(V_phys, "vst", s_names),
+    get_flow_values(G_m / pqg_base, "gg_market_data_p", p_names),
+    get_flow_values(I_m / pqi_base, "I_data", p_names),
+    get_flow_values(V_m / p_base, "vexist", p_names),
+    get_flow_values(tau_e_v[pdom_idx], "tau_e", p_names[pdom_idx]),
+    get_flow_values(kappa_e_v[pdom_idx], "kappa_e", p_names[pdom_idx]),
+    # Margen de comercio: coeficientes por unidad fisica y participacion en la produccion
+    get_flow_values(mu_i_v[pdom_idx], "mu_i", p_names[pdom_idx]),
+    get_flow_values(mu_f_v[pdom_idx], "mu_f", p_names[pdom_idx]),
+    get_flow_values(mu_e_v[pexp_idx], "mu_e", p_names[pexp_idx]),
+    get_flow_values(mshare_mg_v, "mshare_mg", s_names),
+    get_flow_values(make_share[pdom_idx, ], "make_share", p_names[pdom_idx], s_names),
+    ex_otros_data = as.numeric(E_m["prod_otros"])
+))
+
+model <- set_free_par(model, par_flat)
+
+sa_names <- s_names[sa_idx]
+sb_names <- s_names[sb_idx]
+pnoconst_names <- p_names[pnoconst_idx]
+pdom_names <- p_names[pdom_idx]
+pminp_names <- p_names[pminp_idx]
+
+# La utilidad no tiene parametros calibrados por gEcon: sus participaciones se
+# calculan arriba y replican la SAM por construccion.
+calib_par_flat <- unlist(list(
+    get_flow_values(gamma_v, "gamma", s_names),
+    get_flow_values(bk, "betak", s_names),
+    get_flow_values(t(bl_mat), "betal", s_names, cat_trabajo)
+))
+model <- initval_calibr_par(model, calib_par_flat)
+
+var_list <- list(
+    INGF = INGF_v, INGG = INGG_v,
+    FIRMTAX = FIRMTAX_v, PITAX = PITAX_v,
+    TREMP = TREMP_v, TRGOV = TRGOV_v, PSh = as.numeric(pshdata),
+    INC = INC_v, BTINC = BTINC_v, SAV = SAV_h_v, CS = CS_h_v,
+    SAVf = SAVf_v, SAVg = SAVg_v, SAVext = SAVext_v,
+    # Sector externo e instituciones
+    YROWF = YROWF_v, BASEF = BASEF_v, TRFG = TRFG_v, ROWF = ROWF_v,
+    TIA = TIA_v, REMH = REMH_v, LROWP = LROWP_v, RNROW = RNROW_v,
+    NOM_I_BASE = sum(I_m),
+    TOTAL_INVEST = Nominal_I_Total,
+    inv_adj = 1.0, CPI = cpi_num_val,
+    # Indices de ajuste del bloque CIERRE (valen 1 en el cierre vigente)
+    s_adj = 1.0, g_adj = 1.0, tr_adj = 1.0,
+    VAT_hog = sum(IVA_h), VAT_gob = sum(IVA_g), VAT_inv = sum(IVA_i), VAT_int = sum(IVA_int),
+    VAT = VAT_sum, TADIC = TADIC_sum, Tax = Tax_v, TPROD = Activity_Tax_sum,
+    TESP = Imptos_Espec_sum, TARANCEL = Arancel_sum,
+    pk = 1.0, exr = 1.0, Kh = Kh_val, Kf = Kf_val, Kg = Kg_val,
+    KD = k_used_data_val, u_k = uk_base_val,
+    # Margen de comercio
+    pmg = 1.0, QMG = QMG_v,
+    U = U_val, lambda__CONSUMER_1 = lambda_val
+)
+
+init_vars <- unlist(list(
+    var_list,
+
+    get_flow_values(rep(1, length(cat_trabajo)), "w", cat_trabajo),
+    get_flow_values(Lh_vals, "Lh", cat_trabajo),
+    get_flow_values(l_total_data_vals, "LD", cat_trabajo),
+    get_flow_values(l_force_data_vals, "LFORCE", cat_trabajo),
+    get_flow_values(u_base_val, "u_rate", cat_trabajo),
+    get_flow_values(t(L_mat), "L", s_names, cat_trabajo),
+
+    get_flow_values(rep(0, length(s_names)), "pi", s_names),
+    get_flow_values(p_base, "p", p_names),
+    get_flow_values(rep(1, length(p_names)), "pd", p_names),
+    get_flow_values(pz_base, "pz", p_names),
+    get_flow_values(rep(1, length(p_names)), "pe", p_names),
+    get_flow_values(pm_base, "pm", p_names),
+    get_flow_values(pmax(Z_v / pz_base, 1e-6), "Z", p_names),
+    get_flow_values(pmax(DS_v, 1e-6), "DS", p_names),
+    get_flow_values(pmax(E_v, 1e-6), "EX", p_names),
+    # M, Q, DD: prod_adm_pub es cero estructural (M=0, Q=DD=DS).
+    # Se usa modificacion directa del vector para evitar swap de indices.
+    { M_init <- setNames(pmax(M_v, 1e-6), p_names)
+      M_init["prod_adm_pub"] <- 0.0
+      get_flow_values(M_init, "M", p_names) },
+    { Q_init <- setNames(pmax(Q_v / p_base, 1e-6), p_names)
+      Q_init["prod_adm_pub"] <- pmax(DS_v["prod_adm_pub"], 1e-6)
+      get_flow_values(Q_init, "Q", p_names) },
+    { DD_init <- setNames(pmax(DS_v, 1e-6), p_names)
+      DD_init["prod_adm_pub"] <- pmax(DS_v["prod_adm_pub"], 1e-6)
+      DD_init["prod_otros"]   <- 0.0   # PROD_OTROS fija DD=0
+      get_flow_values(DD_init, "DD", p_names) },
+    get_flow_values(rep(0, length(p_names)), "PI_CET", p_names),
+    get_flow_values(rep(0, length(p_names)), "PI_ARM", p_names),
+    # TD_Dom es fisico y no incluye las cunas del especifico ni el margen: TD_Dom = Q
+    get_flow_values(as.numeric((Q_v / p_base)[pdom_idx]), "TD_Dom", pdom_names),
+    get_flow_values(as.numeric((D_m / pq_base + G_m / pqg_base + I_m / pqi_base)[pdom_idx]), "FD", pdom_names),
+    get_flow_values(as.numeric(rowSums(X_phys)[pdom_idx]), "XI", pdom_names),
+    get_flow_values(pq_base, "pq", p_names),
+    get_flow_values(pqg_base, "pqg", p_names),
+    get_flow_values(pqi_base, "pqi", p_names),
+    get_flow_values(pbint_base, "pbint", p_names),
+    get_flow_values(pint_base, "pint", p_names),
+    get_flow_values(VAT_s_v, "VAT_s", s_names),
+    get_flow_values(IVA_int[pdom_idx], "VAT_int_p", pdom_names),
+    get_flow_values(pmax(D_con_phys, 1e-6), "D", p_names[pcon_idx]),
+    { d_nc_init <- setNames(rep(1e-6, length(pnc_idx)), paste0("D__", p_names[pnc_idx]))
+      as.list(d_nc_init) },
+    get_flow_values(sweep(make_share[pdom_idx, ], 2, V_phys, "*"), "Yap", pdom_names, s_names),
+    get_flow_values(V_phys, "V", s_names),
+    get_flow_values(revenue_vals, "revenue", s_names),
+    get_flow_values(net_rev, "net_revenue", s_names),
+    get_flow_values(K_vals, "K", s_names),
+    get_flow_values(X_phys[pnoconst_idx, sa_idx, drop=FALSE], "X", pnoconst_names, sa_names),
+    get_flow_values(X_phys[, sb_idx, drop=FALSE], "X", p_names, sb_names),
+    get_flow_values(VA_nom[sa_idx], "va_nom", s_names[sa_idx]),
+    get_flow_values(VA_nom[sb_idx], "va_nom", s_names[sb_idx]),
+    # IVA propiamente tal (demanda final + uso intermedio) e impuesto adicional
+    get_flow_values(IVA_fd + IVA_int, "VAT_p", p_names),
+    get_flow_values(ADIC_fd[pdom_idx], "TADIC_p", pdom_names),
+    get_flow_values(ImpEsp_p_v[pdom_idx], "TESP_p", pdom_names),
+    get_flow_values(Ar_v, "Arancel_p", p_names),
+    get_flow_values(  -pz_base[pexp_idx] * Z0_v[pexp_idx],  "lambda__EXPORTER_1",  p_names[pexp_idx])
+))
+model <- initval_var(model, init_vars)
+```
+
+## 3. Solución de Equilibrio (Calibración)
+
+```{r solution}
+eq_options <- list(method = "Newton", global = "gline", max_iter = 20000, tol = 3e-5)
+model <- steady_state(model, calibration = TRUE, options_list = eq_options)
+
+cat("Norma residuos iniciales:", pracma::Norm(model@init_residual_vector), "\n")
+cat("Norma residuos finales:", pracma::Norm(model@residual_vector), "\n")
+
+# --- Validacion de los impuestos sobre productos: el equilibrio base debe replicar la SAM ---
+ss_chk <- get_ss_values(model, silent = TRUE)
+pe_chk <- p_names[tau_e_v > 0]
+chk_iva <- c(
+    VAT_modelo_menos_SAM   = as.numeric(ss_chk["VAT"]) - VAT_sum,
+    TADIC_modelo_menos_SAM = as.numeric(ss_chk["TADIC"]) - TADIC_sum,
+    VAT_TADIC_menos_fila_IVA = as.numeric(ss_chk["VAT"] + ss_chk["TADIC"]) - IVA_row_sum,
+    TESP_modelo_menos_SAM  = as.numeric(ss_chk["TESP"]) - Imptos_Espec_sum,
+    # Parte del especifico que paga el uso intermedio
+    TESP_int_modelo_menos_calib = sum(tau_e_v[pe_chk] * kappa_e_v[pe_chk] *
+                                      ss_chk[paste0("XI__", pe_chk)] * as.numeric(ss_chk["CPI"])) -
+                                  sum(TESP_int_v[pe_chk]),
+    TARANCEL_modelo_menos_SAM = as.numeric(ss_chk["TARANCEL"]) - Arancel_sum,
+    C_nominal_menos_SAM    = sum(ss_chk[paste0("D__", p_names[pcon_idx])] *
+                                 ss_chk[paste0("pq__", p_names[pcon_idx])]) - sum(D_m[pcon_idx]),
+    max_abs_pq_menos_base  = max(abs(ss_chk[paste0("pq__", p_names)] - pq_base)),
+    max_abs_pqg_menos_base = max(abs(ss_chk[paste0("pqg__", p_names)] - pqg_base)),
+    max_abs_pqi_menos_base = max(abs(ss_chk[paste0("pqi__", p_names)] - pqi_base)),
+    max_abs_pint_menos_base = max(abs(ss_chk[paste0("pint__", p_names)] - pint_base)),
+    # IVA por comprador y por actividad
+    VAT_hog_menos_calib    = as.numeric(ss_chk["VAT_hog"]) - sum(IVA_h),
+    VAT_gob_menos_calib    = as.numeric(ss_chk["VAT_gob"]) - sum(IVA_g),
+    VAT_inv_menos_calib    = as.numeric(ss_chk["VAT_inv"]) - sum(IVA_i),
+    VAT_int_menos_calib    = as.numeric(ss_chk["VAT_int"]) - sum(IVA_int),
+    suma_compradores_menos_VAT = sum(as.numeric(ss_chk[c("VAT_hog", "VAT_gob", "VAT_inv", "VAT_int")])) -
+                                 as.numeric(ss_chk["VAT"]),
+    max_abs_VAT_s_menos_calib = max(abs(ss_chk[paste0("VAT_s__", s_names)] - VAT_s_v)),
+    # Utilidad anidada: el consumo de la base debe coincidir con dst y U con u_bar
+    max_rel_D_menos_dst    = max(abs(ss_chk[paste0("D__", p_names[pcon_idx])] / D_con_phys - 1)),
+    U_menos_u_bar          = as.numeric(ss_chk["U"]) / U_val - 1
+)
+print(round(chk_iva, 8))
+if (any(abs(chk_iva) > 1e-4)) warning("La calibracion con impuestos en precios no replica la SAM; revisar chk_iva.")
+
+# --- Validacion del margen de comercio: el equilibrio base debe replicar la cuenta
+# Margen_com de la SAM (oferta de Act_com_hot_rest, margen por producto y por uso) ---
+pmg_chk  <- as.numeric(ss_chk["pmg"])
+pdm      <- p_names[pdom_idx]
+pxm      <- p_names[pexp_idx]
+mg_mod_p <- setNames(rep(0, length(p_names)), p_names)
+mg_mod_p[pdm] <- (mu_i_v[pdm] * ss_chk[paste0("XI__", pdm)] + mu_f_v[pdm] * ss_chk[paste0("FD__", pdm)]) * pmg_chk
+mg_mod_p[pxm] <- mg_mod_p[pxm] + mu_e_v[pxm] * ss_chk[paste0("EX__", pxm)] * pmg_chk
+chk_mg <- c(
+    pmg_menos_1               = pmg_chk - 1,
+    QMG_modelo_menos_SAM      = as.numeric(ss_chk["QMG"]) - sum(mg_prod_sam),
+    oferta_margen_menos_SAM   = sum(mshare_mg_v * ss_chk[paste0("V__", s_names)]) * pmg_chk - sum(mg_make),
+    max_abs_margen_producto   = max(abs(mg_mod_p - mg_prod_sam)),
+    margen_DF_menos_SAM       = sum(mu_f_v[pdm] * ss_chk[paste0("FD__", pdm)]) * pmg_chk - sum(MF_v),
+    margen_int_menos_SAM      = sum(mu_i_v[pdm] * ss_chk[paste0("XI__", pdm)]) * pmg_chk - sum(MI_v),
+    margen_exp_menos_SAM      = sum(mu_e_v[pxm] * ss_chk[paste0("EX__", pxm)]) * pmg_chk - sum(ME_v),
+    max_abs_pe_menos_1        = max(abs(ss_chk[paste0("pe__", pxm)] - 1)),
+    X_FOB_modelo_menos_SAM    = sum(ss_chk[paste0("EX__", p_names)] * pworlde_v) * as.numeric(ss_chk["exr"]) - sum(E_m)
+)
+print(round(chk_mg, 8))
+if (any(abs(chk_mg) > 1e-3)) warning("El margen de comercio del equilibrio base no replica la SAM; revisar chk_mg.")
+
+# --- Validacion del PIT: con TRGOV fuera de la base imponible, la recaudacion y la
+# base del equilibrio inicial deben replicar la SAM ---
+chk_pit <- c(
+    PITAX_modelo_menos_SAM    = as.numeric(ss_chk["PITAX"]) - PITAX_v,
+    base_PIT_modelo_menos_SAM = as.numeric(ss_chk["BTINC"] - ss_chk["TRGOV"]) - BASE_PIT_v_sam
+)
+print(round(chk_pit, 8))
+cat(sprintf("Tasa efectiva del PIT sobre la base imponible (BTINC - TRGOV): %.6f\n", pit_val))
+if (any(abs(chk_pit) > 1e-4)) warning("El PIT del equilibrio base no replica la SAM; revisar chk_pit.")
+
+# --- Validacion del sector externo y de las instituciones: el equilibrio base debe
+# replicar los flujos de la SAM ---
+chk_ext <- c(
+    ROWF_modelo_menos_SAM   = as.numeric(ss_chk["ROWF"])  - ROWF_v,
+    TIA_modelo_menos_SAM    = as.numeric(ss_chk["TIA"])   - TIA_v,
+    YROWF_modelo_menos_SAM  = as.numeric(ss_chk["YROWF"]) - YROWF_v,
+    REMH_modelo_menos_SAM   = as.numeric(ss_chk["REMH"])  - REMH_v,
+    LROWP_modelo_menos_SAM  = as.numeric(ss_chk["LROWP"]) - LROWP_v,
+    TREMP_modelo_menos_SAM  = as.numeric(ss_chk["TREMP"]) - sam_val(cat_hogares, cat_empresas),
+    TRFG_modelo_menos_SAM   = as.numeric(ss_chk["TRFG"])  - sam_val(cat_gobierno, cat_empresas),
+    SAVf_modelo_menos_SAM   = as.numeric(ss_chk["SAVf"])  - sam_val(cat_si, cat_empresas),
+    SAVg_modelo_menos_SAM   = as.numeric(ss_chk["SAVg"])  - (sam_val(cat_si, cat_gobierno) + K_rebal_g),
+    SAV_modelo_menos_SAM    = as.numeric(ss_chk["SAV"])   - sam_val(cat_si, cat_hogares),
+    SAVext_modelo_menos_SAM = as.numeric(ss_chk["SAVext"]) - sam_val(cat_si, cat_row)
+)
+print(round(chk_ext, 8))
+if (any(abs(chk_ext) > 1e-3)) warning("El sector externo o el ahorro del equilibrio base no replican la SAM; revisar chk_ext.")
+
+# --- Validacion del cierre: numerario, prestaciones sociales y balanza de pagos ---
+# La balanza de pagos no es una ecuacion del modelo: la implica la ley de Walras.
+# SAVext debe igualar M (CIF, sin aranceles) - X (FOB) + RNROW (pagos netos de ingreso
+# primario y secundario al resto del mundo).
+M_mod <- sum(ss_chk[paste0("M__", p_names)] * as.numeric(ss_chk["exr"]))
+X_mod <- sum(ss_chk[paste0("EX__", p_names)] * pworlde_v * as.numeric(ss_chk["exr"]))
+chk_cierre <- c(
+    CPI_menos_numerario = as.numeric(ss_chk["CPI"]) - cpi_num_val,
+    PSh_menos_SAM       = as.numeric(ss_chk["PSh"]) - as.numeric(pshdata),
+    BdP_SAVext_menos_M_X_RNROW = as.numeric(ss_chk["SAVext"]) - (M_mod - X_mod + as.numeric(ss_chk["RNROW"])),
+    inv_adj_menos_1     = as.numeric(ss_chk["inv_adj"]) - 1,
+    exr_menos_1         = as.numeric(ss_chk["exr"]) - 1,
+    # Indices de ajuste del bloque CIERRE: deben valer 1 con el cierre vigente
+    s_adj_menos_1       = as.numeric(ss_chk["s_adj"]) - 1,
+    g_adj_menos_1       = as.numeric(ss_chk["g_adj"]) - 1,
+    tr_adj_menos_1      = as.numeric(ss_chk["tr_adj"]) - 1
+)
+print(round(chk_cierre, 8))
+if (any(abs(chk_cierre) > 1e-3)) warning("El equilibrio base no reproduce el cierre esperado; revisar chk_cierre.")
+
+
+```
+
+# Estadisticas de residuos
+```{r eval=FALSE, include=FALSE}
+get_residuals(model)
+#índices ordenados de mayor a menor magnitud
+top_indices <- order(abs(model@residual_vector), decreasing = TRUE)
+pracma::Norm(model@init_residual_vector)
+pracma::Norm(model@residual_vector)
+```
+
+```{r eval=FALSE, include=FALSE}
+cat("\n--- Ecuaciones con Mayores Residuos Finales ---\n")
+tryCatch({
+  eqs <- head(top_indices, 5)
+  for (eq_idx in eqs) {
+    res_val <- if (length(model@residual_vector) >= eq_idx) model@residual_vector[eq_idx] else NA
+    cat("Eq.", eq_idx, "(Res =", res_val, "): ", model@equations[eq_idx], "\n")
+  }
+}, error = function(e) {
+  cat("No se pudo extraer model@equations directamente.\n")
+})
+```

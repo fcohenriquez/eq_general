@@ -1,5 +1,5 @@
 ---
-title: "CGE Chile - 17 Sectores - Calibración 2023"
+title: "CGE Chile - 17 Sectores - Calibración 2023 - IVA por comprador"
 output: html_document
 ---
 
@@ -247,11 +247,14 @@ if (isTRUE(cfg$validaciones$verificar_conjuntos_gcn) && file.exists(gcn_path)) {
         grepl(paste0("D<'", p, "'>\\[\\]\\s*=\\s*dst_nc<'", p, "'>"), gcn_txt))
     tab_en_gcn <- grepl(paste0("D<'", p_tab_nido, "'>\\[\\]\\s*/\\s*dst<'", p_tab_nido, "'>"), gcn_txt)
     mg_en_gcn  <- grepl("block\\s+MARGEN", gcn_txt) && grepl("mu_f<", gcn_txt)
-    if (any(dif_sets != "ok") || !all(pnc_en_gcn) || !tab_en_gcn || !mg_en_gcn) {
+    iva_en_gcn <- all(sapply(c("t_iva_h<", "t_iva_g<", "t_iva_i<", "t_iva_int<", "VAT_s<"),
+                             grepl, x = gcn_txt, fixed = TRUE))
+    if (any(dif_sets != "ok") || !all(pnc_en_gcn) || !tab_en_gcn || !mg_en_gcn || !iva_en_gcn) {
         stop("Los conjuntos del .gcn no coinciden con el YAML (ver tabla). PNC sin identidad en CONSUMER: ",
              paste(names(pnc_en_gcn)[!pnc_en_gcn], collapse = ", "),
              if (!tab_en_gcn) paste0(". El nido unitario de la utilidad del .gcn no es ", p_tab_nido) else "",
-             if (!mg_en_gcn) ". El .gcn no tiene el bloque MARGEN con el margen de comercio" else "")
+             if (!mg_en_gcn) ". El .gcn no tiene el bloque MARGEN con el margen de comercio" else "",
+             if (!iva_en_gcn) ". El .gcn no tiene las tasas de IVA por comprador" else "")
     }
 }
 ```
@@ -259,66 +262,127 @@ if (isTRUE(cfg$validaciones$verificar_conjuntos_gcn) && file.exists(gcn_path)) {
 ## 1.2 Impuestos sobre productos
 
 ```{r impuestos_productos}
-# --- IVA e impuesto adicional como cunas de precio ----------------------------
-# Toda la fila IVA de la SAM se asigna a la demanda final gravada (hogares,
-# gobierno, inversion). La tasa se expresa SIN impuesto: pq = (p + margen + especifico)
-# * (1 + t_iva + t_adic). La base imponible incluye el margen de comercio.
-# Si la tasa implicita supera el tope (tasa legal), el exceso se asigna:
-#  - en los productos de 'impuesto_adicional$productos' (bebidas), a un impuesto
-#    adicional ad valorem sobre la demanda final con la misma base que el IVA (t_adic);
-#  - en el resto, como residuo transitorio al uso intermedio del producto (t_iva_int).
+# --- IVA por comprador e impuesto adicional como cunas de precio ---------------
+# El IVA de cada producto se asigna a quien lo soporta: hogares (IVA_h), gobierno (IVA_g),
+# inversion (IVA_i) y cada actividad por sus insumos (IVA_int_mat, producto x actividad).
+# La tasa de cada comprador se expresa SIN impuesto, sobre el precio con margen y, en la
+# demanda final, con especifico:
+#     pq  = (p + margen + especifico) * (1 + t_iva_h + t_adic)     hogares
+#     pqg = (p + margen + especifico) * (1 + t_iva_g)              gobierno
+#     pqi = (p + margen + especifico) * (1 + t_iva_i)              inversion
+#     insumo p de la actividad s: (p + margen) * (1 + t_iva_int[p, s]) + especifico
+# cfg$iva$asignacion:
+#  - "por_comprador": montos del archivo iva_comprador (COU 2023 del BCCh).
+#  - "regla_tope"   : una tasa por producto comun a la demanda final, con tope t_cap; el
+#                     exceso va al uso intermedio con una tasa comun a las actividades.
+# En los productos de 'impuesto_adicional$productos' (bebidas), el exceso de la tasa de los
+# hogares sobre t_cap es el impuesto adicional ad valorem (t_adic), con la misma base.
+asig_iva <- cfg$iva$asignacion %||% "por_comprador"
+if (!asig_iva %in% c("por_comprador", "regla_tope"))
+    stop("iva$asignacion debe ser 'por_comprador' o 'regla_tope'; valor leido: ", asig_iva)
 t_cap   <- cfg$iva$tasa_max_demanda_final %||% 0.19
 p_adic  <- unlist(cfg$impuesto_adicional$productos)
 if (length(p_adic) && !all(p_adic %in% p_names)) stop("impuesto_adicional$productos con nombres no validos")
 es_adic <- p_names %in% p_adic
+if (any(es_adic & abs(G_m + I_m) > 1e-6))
+    stop("El impuesto adicional grava solo a los hogares en el .gcn y hay compras del gobierno o inversion en: ",
+         paste(p_names[es_adic & abs(G_m + I_m) > 1e-6], collapse = ", "))
 
 FD_m    <- D_m + G_m + I_m                       # demanda final gravada, precios de comprador
-FD_pos  <- pmax(FD_m, 0)
+ADIC_fd <- setNames(rep(0, length(p_names)), p_names)
 
-# Regla general (productos sin impuesto adicional)
-IVA_fd  <- pmin(IVA_m, FD_pos * t_cap / (1 + t_cap))
-ADIC_fd <- rep(0, length(p_names))
-# Productos con impuesto adicional: base imponible comun B = FD - (IVA + adicional)
-B_adic  <- FD_pos - IVA_m
-if (any(es_adic & B_adic <= 1e-9)) stop("Base imponible no positiva en: ",
-                                        paste(p_names[es_adic & B_adic <= 1e-9], collapse = ", "))
-t_tot_adic <- ifelse(es_adic, IVA_m / pmax(B_adic, 1e-9), 0)
-IVA_fd[es_adic]  <- (pmin(t_tot_adic, t_cap) * B_adic)[es_adic]
-ADIC_fd[es_adic] <- (pmax(t_tot_adic - t_cap, 0) * B_adic)[es_adic]
-IVA_int <- IVA_m - IVA_fd - ADIC_fd
-
-base_fd     <- FD_pos - IVA_fd - ADIC_fd           # demanda final a precio con margen y especifico
-t_iva_r     <- ifelse(base_fd > 1e-9, IVA_fd  / base_fd, 0)
-t_adic_r    <- ifelse(base_fd > 1e-9, ADIC_fd / base_fd, 0)
-# Tasa provisoria del residuo intermedio; en los productos cuyo uso intermedio paga
-# especifico se recalcula sobre el precio con margen una vez calibrado tau_e (seccion 2).
-t_iva_int_r <- ifelse(X_sum - IVA_int > 1e-9, IVA_int / (X_sum - IVA_int), 0)
-names(t_iva_r) <- names(t_adic_r) <- names(t_iva_int_r) <- p_names
-names(IVA_fd) <- names(ADIC_fd) <- names(IVA_int) <- p_names
-if (any(IVA_int > 1e-6 & X_sum - IVA_int <= 1e-9)) {
-    stop("IVA residual sin base intermedia suficiente en: ",
-         paste(p_names[IVA_int > 1e-6 & X_sum - IVA_int <= 1e-9], collapse = ", "),
-         ". Considere incluir el producto en impuesto_adicional$productos.")
+if (asig_iva == "regla_tope") {
+    FD_pos  <- pmax(FD_m, 0)
+    IVA_tot <- pmin(IVA_m, FD_pos * t_cap / (1 + t_cap))
+    B_adic  <- FD_pos - IVA_m                    # base imponible comun de las bebidas
+    if (any(es_adic & B_adic <= 1e-9)) stop("Base imponible no positiva en: ",
+                                            paste(p_names[es_adic & B_adic <= 1e-9], collapse = ", "))
+    t_tot_adic <- ifelse(es_adic, IVA_m / pmax(B_adic, 1e-9), 0)
+    IVA_tot[es_adic] <- (pmin(t_tot_adic, t_cap) * B_adic)[es_adic]
+    ADIC_fd[es_adic] <- (pmax(t_tot_adic - t_cap, 0) * B_adic)[es_adic]
+    base_fd  <- FD_pos - IVA_tot - ADIC_fd
+    t_com    <- ifelse(base_fd > 1e-9, IVA_tot / base_fd, 0)
+    t_adic_r <- ifelse(base_fd > 1e-9, ADIC_fd / base_fd, 0)
+    t_iva_h_r <- t_iva_g_r <- t_iva_i_r <- t_com
+    IVA_h <- D_m * t_com / (1 + t_com + t_adic_r)
+    IVA_g <- G_m * t_com / (1 + t_com + t_adic_r)
+    IVA_i <- I_m * t_com / (1 + t_com + t_adic_r)
+    # Residuo intermedio repartido en proporcion a las compras de cada actividad
+    IVA_res <- IVA_m - IVA_tot - ADIC_fd
+    if (any(IVA_res > 1e-6 & X_sum - IVA_res <= 1e-9))
+        stop("IVA residual sin base intermedia suficiente en: ",
+             paste(p_names[IVA_res > 1e-6 & X_sum - IVA_res <= 1e-9], collapse = ", "))
+    IVA_int_mat <- sweep(X_matrix, 1, ifelse(X_sum > 1e-9, IVA_res / X_sum, 0), "*")
+} else {
+    iva_tab <- read.csv(cfg$archivos$iva_comprador, check.names = FALSE, stringsAsFactors = FALSE,
+                        fileEncoding = "UTF-8-BOM", row.names = 1)
+    col_iva <- c("hogares", "gobierno", "inversion", s_names)
+    if (!setequal(rownames(iva_tab), p_names) || !all(col_iva %in% colnames(iva_tab)))
+        stop("El archivo iva_comprador no tiene los productos de la SAM o le faltan compradores: ",
+             paste(setdiff(col_iva, colnames(iva_tab)), collapse = ", "))
+    iva_tab <- as.matrix(iva_tab[p_names, col_iva])
+    tol_iva <- cfg$iva$tolerancia_total %||% 1e-3
+    dif_iva <- rowSums(iva_tab) - IVA_m
+    if (any(abs(dif_iva) > tol_iva)) stop("El archivo iva_comprador no coincide con la fila IVA de la SAM en: ",
+                                          paste(p_names[abs(dif_iva) > tol_iva], collapse = ", "))
+    if (any(iva_tab < -1e-9)) stop("El archivo iva_comprador contiene montos negativos")
+    IVA_h <- iva_tab[, "hogares"]; IVA_g <- iva_tab[, "gobierno"]; IVA_i <- iva_tab[, "inversion"]
+    IVA_int_mat <- iva_tab[, s_names]
+    # El consumo intermedio de construccion de los sectores SA se traslada a la formacion de
+    # capital (dropped_x): su IVA lo sigue.
+    IVA_i[prod_const_name] <- IVA_i[prod_const_name] + sum(IVA_int_mat[prod_const_name, sa_names_config])
+    IVA_int_mat[prod_const_name, sa_names_config] <- 0
+    # Bebidas: el exceso de la tasa de los hogares sobre t_cap es el impuesto adicional
+    B_h     <- D_m - IVA_h
+    if (any(es_adic & B_h <= 1e-9)) stop("Base imponible de los hogares no positiva en: ",
+                                         paste(p_names[es_adic & B_h <= 1e-9], collapse = ", "))
+    t_tot_h <- ifelse(es_adic, IVA_h / pmax(B_h, 1e-9), 0)
+    ADIC_fd[es_adic] <- (pmax(t_tot_h - t_cap, 0) * B_h)[es_adic]
+    IVA_h   <- IVA_h - ADIC_fd
+    tasa_de <- function(iva, compra, otro = 0) {
+        base <- compra - iva - otro
+        if (any(iva > 1e-6 & base <= 1e-9)) stop("IVA sin base de compra suficiente en: ",
+                                                 paste(p_names[iva > 1e-6 & base <= 1e-9], collapse = ", "))
+        ifelse(base > 1e-9, iva / pmax(base, 1e-9), 0)
+    }
+    t_iva_h_r <- tasa_de(IVA_h, D_m, ADIC_fd)
+    t_iva_g_r <- tasa_de(IVA_g, G_m)
+    t_iva_i_r <- tasa_de(IVA_i, I_m)
+    t_adic_r  <- tasa_de(ADIC_fd, D_m, IVA_h)
+    if (any(IVA_int_mat > 1e-6 & X_matrix - IVA_int_mat <= 1e-9))
+        stop("IVA intermedio mayor que la compra de insumos en alguna celda de iva_comprador")
 }
-t_iva_r["prod_otros"] <- 0; t_adic_r["prod_otros"] <- 0; t_iva_int_r["prod_otros"] <- 0
+names(IVA_h) <- names(IVA_g) <- names(IVA_i) <- names(ADIC_fd) <- p_names
+names(t_iva_h_r) <- names(t_iva_g_r) <- names(t_iva_i_r) <- names(t_adic_r) <- p_names
+dimnames(IVA_int_mat) <- list(p_names, s_names)
+# prod_otros no paga IVA (su bloque del .gcn fija pq = pqg = pqi = pint = p)
+if (sum(abs(c(IVA_h["prod_otros"], IVA_g["prod_otros"], IVA_i["prod_otros"], IVA_int_mat["prod_otros", ]))) > 1e-6)
+    stop("prod_otros no admite IVA en el .gcn")
+t_iva_h_r["prod_otros"] <- t_iva_g_r["prod_otros"] <- t_iva_i_r["prod_otros"] <- t_adic_r["prod_otros"] <- 0
+
+IVA_fd  <- IVA_h + IVA_g + IVA_i                 # IVA de la demanda final
+IVA_int <- rowSums(IVA_int_mat)                  # IVA no recuperado del uso intermedio
+stopifnot(max(abs(IVA_fd + ADIC_fd + IVA_int - IVA_m)) < 1e-3)
 
 diag_iva <- data.frame(
     producto   = p_names,
     IVA_SAM    = round(IVA_m, 1),
-    DF_gravada = round(FD_m, 1),
-    t_iva      = round(t_iva_r, 4),
+    hogares    = round(IVA_h, 1),
+    adicional  = round(ADIC_fd, 1),
+    gobierno   = round(IVA_g, 1),
+    inversion  = round(IVA_i, 1),
+    intermedio = round(IVA_int, 1),
+    t_iva_h    = round(t_iva_h_r, 4),
     t_adic     = round(t_adic_r, 4),
-    IVA_resid_intermedio = round(IVA_int, 1),
-    t_iva_int  = round(t_iva_int_r, 4)
+    t_iva_g    = round(t_iva_g_r, 4),
+    t_iva_i    = round(t_iva_i_r, 4)
 )
-cat("\nDiagnostico calibracion IVA e impuesto adicional (tope IVA =", t_cap, "):\n")
+cat("\nIVA por comprador (asignacion:", asig_iva, "):\n")
 print(diag_iva, row.names = FALSE)
-cat(sprintf("Participacion de la fila IVA asignada a IVA de demanda final: %.2f%%\n",
-            100 * sum(IVA_fd) / sum(IVA_m)))
-cat(sprintf("Participacion de la fila IVA asignada a impuesto adicional  : %.2f%%\n",
-            100 * sum(ADIC_fd) / sum(IVA_m)))
-cat(sprintf("Participacion de la fila IVA asignada a uso intermedio      : %.2f%%\n",
-            100 * sum(IVA_int) / sum(IVA_m)))
+iva_comp <- c(Hogares = sum(IVA_h), Gobierno = sum(IVA_g), Inversion = sum(IVA_i),
+              Intermedio = sum(IVA_int), Imp_adicional_bebidas = sum(ADIC_fd))
+cat("\nParticipacion en la fila IVA de la SAM (%):\n"); print(round(100 * iva_comp / sum(IVA_m), 2))
+cat("\nIVA no recuperado por actividad:\n"); print(round(colSums(IVA_int_mat), 1))
 # ---------------------------------------------------------------------------
 tar_r <- Ar_m / pmax(M_m, cfg$opciones_datos$piso_importaciones)
 
@@ -591,8 +655,8 @@ names(p_base) <- names(pz_base) <- p_names
 # Pagan el especifico la demanda final (hogares, gobierno, inversion) y, en los
 # productos de tesp$productos_uso_intermedio, el uso intermedio con el monto
 # kappa_e * tau_e por unidad. Existencias y exportaciones no lo pagan.
-#     pq   = (p + mu_f * pmg + tau_e) * (1 + t_iva + t_adic)
-#     pint = (p + mu_i * pmg) * (1 + t_iva_int) + kappa_e * tau_e
+#     pq, pqg, pqi = (p + mu_f * pmg + tau_e) * (1 + tasa de IVA del comprador)
+#     insumo       = (p + mu_i * pmg) * (1 + t_iva_int[s]) + kappa_e * tau_e
 #     TESP = tau_e * (FD + kappa_e * XI)
 # Con el margen separado, las cantidades fisicas son FD = (FD_neto - MF) / (p + tau_e)
 # y XI = (XI_neto - MI) / (p + kappa_e * tau_e), donde FD_neto y XI_neto son los valores
@@ -673,8 +737,8 @@ TESP_fd_v  <- tau_e_v * FD_fis_e
 TESP_int_v <- kappa_e_v * tau_e_v * XI_fis_e
 TESP_rec_v <- (1 - kappa_e_v) * tau_e_v * XI_fis_e * (names(tau_e_v) %in% p_te_int)
 
-# Residuo de IVA intermedio sobre el precio con margen: VAT_int = t_iva_int * (p + mu_i) * XI,
-# con (p + mu_i) * XI = XI_neto - TESP_int (el uso intermedio paga especifico en p_te_int).
+# Tasa media del IVA no recuperado en el uso intermedio, sobre el precio con margen (solo
+# diagnostico): (p + mu_i) * XI = XI_neto - TESP_int. El modelo usa t_iva_int_mat.
 t_iva_int_r <- ifelse(XI_neto - TESP_int_v > 1e-9, IVA_int / (XI_neto - TESP_int_v), 0)
 names(t_iva_int_r) <- p_names
 t_iva_int_r["prod_otros"] <- 0
@@ -696,9 +760,13 @@ print(data.frame(
 cat("carga_DF / carga_int: especifico como fraccion del precio sin IVA (con margen) en la demanda final y en el uso intermedio.\n")
 
 # Precios de comprador (demanda final) e insumo intermedio en el ano base
-pq_base   <- (p_base + mu_f_v + tau_e_v) * (1 + t_iva_r + t_adic_r)
-pint_base <- (p_base + mu_i_v) * (1 + t_iva_int_r) + kappa_e_v * tau_e_v
-names(pq_base) <- names(pint_base) <- p_names
+pf_base    <- p_base + mu_f_v + tau_e_v                  # demanda final, sin IVA
+pq_base    <- pf_base * (1 + t_iva_h_r + t_adic_r)       # hogares
+pqg_base   <- pf_base * (1 + t_iva_g_r)                  # gobierno
+pqi_base   <- pf_base * (1 + t_iva_i_r)                  # inversion
+pbint_base <- p_base + mu_i_v                            # base del IVA de los insumos
+pint_base  <- pbint_base + kappa_e_v * tau_e_v           # insumos, sin IVA
+names(pq_base) <- names(pqg_base) <- names(pqi_base) <- names(pbint_base) <- names(pint_base) <- p_names
 
 cat("\nDiagnostico del margen de comercio (pmg = 1 en la base):\n")
 sel_m <- (MF_v + MI_v + ME_v) > 1e-9
@@ -721,7 +789,12 @@ aq_v <- (Q_v / p_base) / (delta_m_v * M_v^rho_q_val + (1 - delta_m_v) * DS_v^rho
 por_sav_h_val <- as.numeric((INC_v - sum(D_v[pcon_idx] / p_base[pcon_idx] * p_base[pcon_idx]) - CS_h_v - REMH_v) / (INC_v + pad_floor))
 SAV_h_v <- INC_v * por_sav_h_val
 
-X_phys <- sweep(X_matrix, 1, pint_base, "/")
+# Insumos en unidades fisicas (compra neta de IVA / precio sin IVA) y tasa por celda
+X_phys <- sweep(X_matrix - IVA_int_mat, 1, pint_base, "/")
+X_base <- sweep(X_phys, 1, pbint_base, "*")
+t_iva_int_mat <- IVA_int_mat
+t_iva_int_mat[] <- ifelse(X_base > 1e-12, IVA_int_mat / pmax(X_base, 1e-12), 0)
+VAT_s_v <- colSums(IVA_int_mat)
 D_phys <- D_v / pq_base
 
 D_con_phys <- D_phys[pcon_idx]
@@ -778,7 +851,8 @@ V_phys <- V_sector_vals / pz_activity_base
 io_matrix <- sweep(X_phys, 2, V_phys + pad_floor, "/")
 io_matrix <- pmax(io_matrix, 0)
 
-X_nom_by_sector <- colSums(sweep(X_phys, 1, pint_base, "*"))   # = colSums(X_matrix)
+X_nom_by_sector <- colSums(sweep(X_phys, 1, pint_base, "*")) + VAT_s_v   # = colSums(X_matrix)
+stopifnot(max(abs(X_nom_by_sector - colSums(X_matrix))) < 1e-6)
 VA_nom <- pmax(net_rev - X_nom_by_sector, pad_floor)
 
 bk <- K_vals / (VA_nom + pad_floor)
@@ -906,9 +980,13 @@ par_flat <- unlist(list(
     # dst: cantidades fisicas de consumo de la base (normalizan la utilidad anidada)
     get_flow_values(D_con_phys, "dst", p_names[pcon_idx]),
     get_flow_values(rep(1e-6, length(pnc_idx)), "dst_nc", p_names[pnc_idx]),
-    get_flow_values(t_iva_r[pdom_idx], "t_iva", p_names[pdom_idx]),
+    # IVA por comprador. t_iva_int usa las mismas combinaciones producto x actividad que io
+    get_flow_values(t_iva_h_r[pdom_idx], "t_iva_h", p_names[pdom_idx]),
+    get_flow_values(t_iva_g_r[pdom_idx], "t_iva_g", p_names[pdom_idx]),
+    get_flow_values(t_iva_i_r[pdom_idx], "t_iva_i", p_names[pdom_idx]),
+    get_flow_values(t_iva_int_mat[pnoconst_idx, sa_idx, drop=FALSE], "t_iva_int", p_names[pnoconst_idx], s_names[sa_idx]),
+    get_flow_values(t_iva_int_mat[, sb_idx, drop=FALSE],        "t_iva_int", p_names,          s_names[sb_idx]),
     get_flow_values(t_adic_r[pdom_idx], "t_adic", p_names[pdom_idx]),
-    get_flow_values(t_iva_int_r[pdom_idx], "t_iva_int", p_names[pdom_idx]),
     get_flow_values(tar_r, "tar_rate", p_names),
     # Precio mundial de las exportaciones: FOB / valor productor (1 si no hay margen)
     get_flow_values(pworlde_v, "pworlde", p_names),
@@ -916,8 +994,8 @@ par_flat <- unlist(list(
     get_flow_values(t_pro_r, "tps", s_names),
     get_flow_values(t_esp_r, "tes", s_names),
     get_flow_values(V_phys, "vst", s_names),
-    get_flow_values(G_m / pq_base, "gg_market_data_p", p_names),
-    get_flow_values(I_m / pq_base, "I_data", p_names),
+    get_flow_values(G_m / pqg_base, "gg_market_data_p", p_names),
+    get_flow_values(I_m / pqi_base, "I_data", p_names),
     get_flow_values(V_m / p_base, "vexist", p_names),
     get_flow_values(tau_e_v[pdom_idx], "tau_e", p_names[pdom_idx]),
     get_flow_values(kappa_e_v[pdom_idx], "kappa_e", p_names[pdom_idx]),
@@ -961,6 +1039,7 @@ var_list <- list(
     inv_adj = 1.0, CPI = cpi_num_val,
     # Indices de ajuste del bloque CIERRE (valen 1 en el cierre vigente)
     s_adj = 1.0, g_adj = 1.0, tr_adj = 1.0,
+    VAT_hog = sum(IVA_h), VAT_gob = sum(IVA_g), VAT_inv = sum(IVA_i), VAT_int = sum(IVA_int),
     VAT = VAT_sum, TADIC = TADIC_sum, Tax = Tax_v, TPROD = Activity_Tax_sum,
     TESP = Imptos_Espec_sum, TARANCEL = Arancel_sum,
     pk = 1.0, exr = 1.0, Kh = Kh_val, Kf = Kf_val, Kg = Kg_val,
@@ -1005,10 +1084,15 @@ init_vars <- unlist(list(
     get_flow_values(rep(0, length(p_names)), "PI_ARM", p_names),
     # TD_Dom es fisico y no incluye las cunas del especifico ni el margen: TD_Dom = Q
     get_flow_values(as.numeric((Q_v / p_base)[pdom_idx]), "TD_Dom", pdom_names),
-    get_flow_values(as.numeric(((D_m + G_m + I_m) / pq_base)[pdom_idx]), "FD", pdom_names),
-    get_flow_values(as.numeric((rowSums(X_matrix) / pint_base)[pdom_idx]), "XI", pdom_names),
+    get_flow_values(as.numeric((D_m / pq_base + G_m / pqg_base + I_m / pqi_base)[pdom_idx]), "FD", pdom_names),
+    get_flow_values(as.numeric(rowSums(X_phys)[pdom_idx]), "XI", pdom_names),
     get_flow_values(pq_base, "pq", p_names),
+    get_flow_values(pqg_base, "pqg", p_names),
+    get_flow_values(pqi_base, "pqi", p_names),
+    get_flow_values(pbint_base, "pbint", p_names),
     get_flow_values(pint_base, "pint", p_names),
+    get_flow_values(VAT_s_v, "VAT_s", s_names),
+    get_flow_values(IVA_int[pdom_idx], "VAT_int_p", pdom_names),
     get_flow_values(pmax(D_con_phys, 1e-6), "D", p_names[pcon_idx]),
     { d_nc_init <- setNames(rep(1e-6, length(pnc_idx)), paste0("D__", p_names[pnc_idx]))
       as.list(d_nc_init) },
@@ -1017,11 +1101,11 @@ init_vars <- unlist(list(
     get_flow_values(revenue_vals, "revenue", s_names),
     get_flow_values(net_rev, "net_revenue", s_names),
     get_flow_values(K_vals, "K", s_names),
-    get_flow_values(X_matrix[pnoconst_idx, sa_idx, drop=FALSE] / pint_base[pnoconst_idx], "X", pnoconst_names, sa_names),
-    get_flow_values(X_matrix[, sb_idx, drop=FALSE] / pint_base, "X", p_names, sb_names),
+    get_flow_values(X_phys[pnoconst_idx, sa_idx, drop=FALSE], "X", pnoconst_names, sa_names),
+    get_flow_values(X_phys[, sb_idx, drop=FALSE], "X", p_names, sb_names),
     get_flow_values(VA_nom[sa_idx], "va_nom", s_names[sa_idx]),
     get_flow_values(VA_nom[sb_idx], "va_nom", s_names[sb_idx]),
-    # IVA propiamente tal (demanda final + residuo intermedio) e impuesto adicional
+    # IVA propiamente tal (demanda final + uso intermedio) e impuesto adicional
     get_flow_values(IVA_fd + IVA_int, "VAT_p", p_names),
     get_flow_values(ADIC_fd[pdom_idx], "TADIC_p", pdom_names),
     get_flow_values(ImpEsp_p_v[pdom_idx], "TESP_p", pdom_names),
@@ -1056,7 +1140,17 @@ chk_iva <- c(
     C_nominal_menos_SAM    = sum(ss_chk[paste0("D__", p_names[pcon_idx])] *
                                  ss_chk[paste0("pq__", p_names[pcon_idx])]) - sum(D_m[pcon_idx]),
     max_abs_pq_menos_base  = max(abs(ss_chk[paste0("pq__", p_names)] - pq_base)),
+    max_abs_pqg_menos_base = max(abs(ss_chk[paste0("pqg__", p_names)] - pqg_base)),
+    max_abs_pqi_menos_base = max(abs(ss_chk[paste0("pqi__", p_names)] - pqi_base)),
     max_abs_pint_menos_base = max(abs(ss_chk[paste0("pint__", p_names)] - pint_base)),
+    # IVA por comprador y por actividad
+    VAT_hog_menos_calib    = as.numeric(ss_chk["VAT_hog"]) - sum(IVA_h),
+    VAT_gob_menos_calib    = as.numeric(ss_chk["VAT_gob"]) - sum(IVA_g),
+    VAT_inv_menos_calib    = as.numeric(ss_chk["VAT_inv"]) - sum(IVA_i),
+    VAT_int_menos_calib    = as.numeric(ss_chk["VAT_int"]) - sum(IVA_int),
+    suma_compradores_menos_VAT = sum(as.numeric(ss_chk[c("VAT_hog", "VAT_gob", "VAT_inv", "VAT_int")])) -
+                                 as.numeric(ss_chk["VAT"]),
+    max_abs_VAT_s_menos_calib = max(abs(ss_chk[paste0("VAT_s__", s_names)] - VAT_s_v)),
     # Utilidad anidada: el consumo de la base debe coincidir con dst y U con u_bar
     max_rel_D_menos_dst    = max(abs(ss_chk[paste0("D__", p_names[pcon_idx])] / D_con_phys - 1)),
     U_menos_u_bar          = as.numeric(ss_chk["U"]) / U_val - 1

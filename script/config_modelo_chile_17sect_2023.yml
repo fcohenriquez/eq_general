@@ -7,7 +7,7 @@ modelo:
   nombre: "CGE Chile"
   version: "17sect_2023"
   anio_base: 2023
-  descripcion: "Modelo CGE estatico calibrado con SAM Chile 2023, 17 actividades, 21 productos y margen de comercio separado."
+  descripcion: "Modelo CGE estatico calibrado con SAM Chile 2023, 17 actividades, 21 productos, margen de comercio separado y tasas de IVA por comprador."
 
 archivos:
   # SAM con el bloque institucional conciliado con las cuentas por sector institucional,
@@ -27,6 +27,11 @@ archivos:
   # var_exis, exportaciones, total. El total por producto coincide con la fila
   # Margen_com de la SAM.
   margenes: "../data/margenes_comercio_2023_17sect.csv"
+  # IVA no deducible por producto y comprador (COU 2023 del BCCh: precio de usuario -
+  # precio de productor - margen, por celda; build_iva_comprador.py). Columnas: hogares,
+  # gobierno, inversion, una por actividad (uso intermedio) y total. El total por producto
+  # coincide con la fila IVA de la SAM.
+  iva_comprador: "../data/iva_comprador_2023_17sect.csv"
   gcn: "../script/cge_calib_chile_17_sect_23.gcn"
   gcn_template: "cge_calib_chile_template.gcn"
   gcn_output: "cge_calib_chile_17_sect_23_auto.gcn"
@@ -78,8 +83,11 @@ cuentas_sam:
 # Cada unidad fisica de un producto requiere mu_i unidades del servicio de margen en el
 # uso intermedio, mu_f en la demanda final (hogares, gobierno e inversion, con un
 # coeficiente comun) y mu_e en las exportaciones. Las existencias no pagan margen.
-#     pq   = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva + t_adic)
-#     pint = (p + mu_i * pmg) * (1 + t_iva_int) + kappa_e * tau_e * IPC
+#     pq   = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva_h + t_adic)      hogares
+#     pqg  = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva_g)               gobierno
+#     pqi  = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva_i)               inversion
+#     costo del insumo para la actividad s:
+#            (p + mu_i * pmg) * (1 + t_iva_int[s]) + kappa_e * tau_e * IPC
 #     pe   = pworlde * exr - mu_e * pmg
 # El servicio lo produce Act_com_hot_rest (mshare_mg = margen / produccion total).
 # Las exportaciones se miden a valor productor (FOB menos margen): pworlde = FOB /
@@ -446,27 +454,38 @@ sensibilidad_oferta:
   elasticidad_empleo: [0.862, 0.5, 0.25]
   capital_curve_psi: [0.2, 1.0, 1.5, 2.0]
 
-# Especificacion del IVA: cuna de precio sobre la demanda final, uso intermedio
-# desgravado. El IVA que exceda la tasa tope sobre la demanda final de un producto
-# se asigna como residuo transitorio a su uso intermedio (t_iva_int), salvo en los
-# productos de 'productos_impuesto_adicional'. Con el margen separado, la base del
-# IVA es el precio con margen y especifico.
+# Especificacion del IVA: cuna de precio con tasas efectivas por comprador.
+# asignacion:
+#   "por_comprador": el IVA de cada producto se reparte entre hogares, gobierno, inversion y
+#       las actividades que lo usan como insumo segun archivos$iva_comprador (COU 2023 del
+#       BCCh). La tasa de cada comprador es su IVA sobre su compra sin impuesto.
+#   "regla_tope": una sola tasa por producto para toda la demanda final, con tope
+#       tasa_max_demanda_final; el exceso se asigna al uso intermedio con una tasa comun a
+#       todas las actividades (salvo en los productos de 'impuesto_adicional'). Es una
+#       especificacion alternativa, para evaluar la sensibilidad de los resultados a la
+#       asignacion del IVA entre compradores.
+# tasa_max_demanda_final tambien separa el IVA del impuesto adicional a las bebidas.
+# tolerancia_total: diferencia admitida entre el total por producto del archivo y la SAM.
 iva:
-  especificacion: "cuna_precio_demanda_final"
+  especificacion: "cuna_precio_por_comprador"
+  asignacion: "por_comprador"
   tasa_max_demanda_final: 0.19
+  tolerancia_total: 1.0e-3
 
 # Impuestos adicionales ad valorem sobre bebidas (IABA y bebidas analcoholicas, art. 42
-# del DL 825). La SAM los registra en la fila IVA: la tasa implicita sobre la demanda
-# final es 33,9% en bebidas alcoholicas y 22,5% en no alcoholicas. En estos productos,
-# el exceso sobre la tasa tope del IVA se modela como un impuesto adicional ad valorem
-# (t_adic) que grava la demanda final sobre la misma base que el IVA:
-#     pq = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva + t_adic)
+# del DL 825). La SAM los registra en la fila IVA: la tasa implicita sobre el consumo de
+# los hogares es 33,8% en bebidas alcoholicas y 22,2% en no alcoholicas. En estos
+# productos, cuya demanda final corresponde solo a los hogares, el exceso sobre la tasa
+# tope del IVA se modela como un impuesto adicional ad valorem (t_adic) con la misma base
+# que el IVA. El monto que los cuadros registran en el uso intermedio de bebidas (10,2
+# miles de millones) se mantiene en t_iva_int, sin separar ambos impuestos:
+#     pq = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva_h + t_adic)
 # Su recaudacion se reporta como TADIC, separada del IVA; VAT + TADIC replica la fila IVA.
 # El choque de IVA no altera t_adic.
 # NOTA: t_adic y TADIC designan aqui el impuesto adicional a las bebidas. El Impuesto
 # Adicional de la LIR (cuenta Imp_adic de la SAM) se denomina t_ia y TIA.
 impuesto_adicional:
-  especificacion: "ad_valorem_demanda_final_misma_base_iva"
+  especificacion: "ad_valorem_hogares_misma_base_iva"
   productos:
     - "prod_Beb_alc"
     - "prod_Beb_noalc"
@@ -476,8 +495,11 @@ impuesto_adicional:
 # de 'productos_uso_intermedio', tambien el uso intermedio con el monto kappa_e * tau_e.
 # Existencias y exportaciones no lo pagan. El IVA de la demanda final se calcula sobre el
 # precio con margen y especifico.
-#     pq   = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva + t_adic)
-#     pint = (p + mu_i * pmg) * (1 + t_iva_int) + kappa_e * tau_e * IPC
+#     pq   = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva_h + t_adic)      hogares
+#     pqg  = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva_g)               gobierno
+#     pqi  = (p + mu_f * pmg + tau_e * IPC) * (1 + t_iva_i)               inversion
+#     costo del insumo para la actividad s:
+#            (p + mu_i * pmg) * (1 + t_iva_int[s]) + kappa_e * tau_e * IPC
 #     TESP = tau_e * IPC * (FD + kappa_e * XI)
 # En la SAM recaen en prod_Tabaco, prod_Diesel, prod_Gasolinas y prod_Otros_comb (en este
 # ultimo, el impuesto a los vehiculos a gas licuado, 4,1 miles de millones).
@@ -515,7 +537,7 @@ shocks_default:
       - "prod_Diesel"
       - "prod_Gasolinas"
   iva:
-    descripcion: "Alza de la tasa legal de IVA de 19% a 20% (tasas efectivas sin impuesto x 20/19)"
+    descripcion: "Alza de la tasa legal de IVA de 19% a 20% (tasas efectivas sin impuesto de todos los compradores x 20/19)"
     tipo: "multiplicativo"
     factor: 1.0526315789473684
   pit:
@@ -544,8 +566,11 @@ shocks_default:
 #              -0.37, y la del diesel a -0.14 y -0.32 (Havranek et al., 2012; Brons et al., 2008).
 #   exclusion_omega_unitario: se excluyen de las tres grillas de la utilidad los valores a
 #              menos de esta distancia de 1 (CES singular).
-#   umbral_invariancia_pp: amplitud de la variacion total (pp del PIB) bajo la cual la
-#              redaccion considera el resultado invariante a la elasticidad.
+#   umbral_invariancia_rel: la redaccion considera el resultado invariante a una
+#              elasticidad si la amplitud de la variacion total en su grilla es menor que
+#              esta fraccion del valor absoluto del valor central (0.02 = 2%).
+#   umbral_invariancia_min_pp: piso del umbral, en pp del PIB (precision con que se
+#              informan los resultados), para valores centrales cercanos a cero.
 sensibilidad_consumo_comercio:
   parametros: [omega, sigma_sup, sigma_comb, sigma_q, sigma_t]
   omega:      [0.5, 0.8, 1.2, 1.5, 2.0]
@@ -554,7 +579,8 @@ sensibilidad_consumo_comercio:
   sigma_q:    [1.4, 2.0, 2.9, 3.8]
   sigma_t:    [0.6, 1.0, 1.5, 3.0]
   exclusion_omega_unitario: 0.05
-  umbral_invariancia_pp: 0.002
+  umbral_invariancia_rel: 0.02
+  umbral_invariancia_min_pp: 0.0001
 
 
 validaciones:

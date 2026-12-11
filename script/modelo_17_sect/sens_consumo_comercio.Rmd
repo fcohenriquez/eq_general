@@ -34,9 +34,19 @@ sb_cal  <- cfg$elasticidades$utilidad_sigma_combustibles
 sq_cal  <- cfg$elasticidades$armington_sigma_q
 st_cal  <- cfg$elasticidades$cet_sigma_t
 tol_om  <- sc$exclusion_omega_unitario %||% 0.05
-# Amplitud de la variacion total (pp del PIB) bajo la cual un resultado se considera
-# practicamente invariante a la elasticidad (solo afecta la redaccion del analisis).
-umbral_inv <- sc$umbral_invariancia_pp %||% 0.002
+# Criterio de invariancia (solo afecta la redaccion del analisis): un resultado se considera
+# practicamente invariante a la elasticidad si la amplitud de la variacion total es menor que
+# umbral_rel por el valor absoluto del valor central. umbral_min_pp es un piso en pp del PIB
+# (la precision con que se informan los resultados) para valores centrales cercanos a cero.
+umbral_rel    <- sc$umbral_invariancia_rel %||% 0.02
+umbral_min_pp <- sc$umbral_invariancia_min_pp %||% 1e-4
+umbral_de     <- function(central) {
+    if (!isTRUE(is.finite(central))) return(umbral_min_pp)
+    max(umbral_rel * abs(central), umbral_min_pp)
+}
+es_invariante <- function(amp, central) isTRUE(amp < umbral_de(central))
+pct_central   <- function(amp, central)
+    if (isTRUE(abs(central) > 0)) paste0(" (", f1(100 * amp / abs(central)), "% del valor central)") else ""
 
 # Elasticidades evaluadas y valores calibrados
 prm_util <- c("omega", "sigma_sup", "sigma_comb")
@@ -499,9 +509,10 @@ if (!hay_consumo) {
             txt <- paste0("*", titulo_choque[[nm_]], ".* La variación total de la recaudación se sitúa ",
                           entre(d$dTax_pp), " puntos del PIB inicial, en torno al valor central de ", f4(c0$dTax_pp),
                           ", y ", etiqueta_erosion(c0$ef_tasa_pp), ", ", entre(d$pct_erosion, f1, "%"), ".")
-            if (amp_t < umbral_inv) {
+            if (es_invariante(amp_t, c0$dTax_pp)) {
                 txt <- paste0(txt, " El resultado es prácticamente invariante a ", nom_util[[k]],
-                              ": la amplitud de la variación total en la grilla es de ", f4(amp_t), " puntos del PIB.")
+                              ": la amplitud de la variación total en la grilla es de ", f4(amp_t), " puntos del PIB",
+                              pct_central(amp_t, c0$dTax_pp), ".")
             } else {
                 amp_b <- amplitud(d$ef_base_pp); amp_p <- amplitud(d$ef_precio_pp)
                 txt <- paste0(txt, if (isTRUE(amp_b >= amp_p))
@@ -582,8 +593,8 @@ if (!hay_comercio) {
                       "de la recaudación se sitúa ", entre(c(r$dTax_min, r$dTax_max)), " puntos del PIB inicial, en torno al ",
                       "valor central de ", f4(r$dTax_central), ", y ", etiqueta_erosion(ef_c),
                       ", ", entre(c(r$erosion_min, r$erosion_max), f1, "%"), ". La distancia máxima respecto del valor central es de ",
-                      f4(r$desvio_max_pp), " puntos del PIB.")
-        txt <- paste0(txt, if (isTRUE(r$desvio_max_pp < umbral_inv))
+                      f4(r$desvio_max_pp), " puntos del PIB", pct_central(r$desvio_max_pp, r$dTax_central), ".")
+        txt <- paste0(txt, if (es_invariante(r$desvio_max_pp, r$dTax_central))
             " El resultado recaudatorio es robusto a las elasticidades de comercio exterior dentro del rango evaluado."
         else {
             a <- amplitud_cc[amplitud_cc$choque == nm_ & amplitud_cc$parametro %in% prm_com & amplitud_cc$n_casos > 0, ]
@@ -626,11 +637,15 @@ if (!nrow(d_val)) {
 } else {
     signo_ok <- all(sign(d_val$dTax_pp) == sign(d_val$ef_tasa_pp))
     robusto_com <- hay_datos_com && all(!is.na(tab_comercio$desvio_max_pp)) &&
-                   all(tab_comercio$desvio_max_pp < umbral_inv)
+                   all(mapply(es_invariante, tab_comercio$desvio_max_pp, tab_comercio$dTax_central))
     sensibles <- unique(unlist(lapply(prm_cc_util, function(k) {
         d <- vista_oat(k); d <- d[d$valido == "si", ]
-        names(choques_cc)[sapply(names(choques_cc), function(nm_)
-            isTRUE(amplitud(d$dTax_pp[d$choque == nm_]) >= umbral_inv))]
+        names(choques_cc)[sapply(names(choques_cc), function(nm_) {
+            dd <- d[d$choque == nm_ & !is.na(d$dTax_pp), ]
+            if (nrow(dd) < 2) return(FALSE)
+            c0 <- dd$dTax_pp[es_cal(dd[[k]], cal[[k]])][1]
+            !es_invariante(amplitud(dd$dTax_pp), c0)
+        })]
     })))
     agregar(if (signo_ok)
                 "La variación total de la recaudación conserva el signo del efecto tasa en todas las combinaciones evaluadas."

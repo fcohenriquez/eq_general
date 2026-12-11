@@ -1,5 +1,5 @@
 ---
-title: "Evaluacion de cierres alternativos - 17 sectores"
+title: "Evaluacion de cierres alternativos - 17 sectores - IVA por comprador"
 author: "fh"
 date: "2026-11-25"
 output: html_document
@@ -17,8 +17,9 @@ Los cierres se activan con los interruptores del bloque CIERRE del .gcn
 vigente; cada cierre alternativo debe reproducirlo sin choque.
 
 Choques disponibles (cierres_alternativos$choques en el YAML): IVA, IDPC, PIT y
-TESP. El choque de IVA multiplica t_iva y t_iva_int, y no altera el impuesto
-adicional a las bebidas (t_adic). El choque TESP se aplica a los productos de
+TESP. El choque de IVA multiplica las tasas de todos los compradores
+(t_iva_h, t_iva_g, t_iva_i y t_iva_int) y no altera el impuesto adicional a las
+bebidas (t_adic). El choque TESP se aplica a los productos de
 shocks_default$tesp$productos (por defecto, los combustibles). Ademas de la
 descomposicion total, se reporta la variacion de la recaudacion por instrumento,
 incluidos el impuesto adicional a las bebidas (TADIC) y el Impuesto Adicional de
@@ -38,7 +39,7 @@ if (length(faltan))
 
 # --- Funciones de descomposicion de eval_shocks_17_sect_23.Rmd ----------------
 # Se extraen solo las definiciones de funciones; los choques no se ejecutan.
-fun_req <- c("decomp3", "sum_decomp", "build_real_decomp")
+fun_req <- c("decomp3", "sum_decomp", "par_o0", "decomp_iva_comprador", "build_real_decomp")
 if (!all(sapply(fun_req, exists))) {
     rmd_shocks <- cfg$archivos$eval_shocks_rmd %||% "eval_shocks_17_sect_23.Rmd"
     if (!file.exists(rmd_shocks)) stop("No se encuentra ", rmd_shocks, " para cargar las funciones de descomposicion.")
@@ -120,7 +121,7 @@ reglas_fis <- c("ahorro_publico_residual", "gasto_endogeno", "transferencias_end
 # Choques (definidos desde el YAML, como en eval_shocks)
 par_b0  <- get_par_values(model, silent = TRUE)
 cfg_fit <- cfg$shocks_default$fit
-iva_pars <- grep("^t_iva(_int)?__", names(par_b0), value = TRUE)
+iva_pars <- grep("^t_iva_(h|g|i|int)__", names(par_b0), value = TRUE)
 # Especificos: productos de shocks_default$tesp$productos (todos los tau_e si esta vacio)
 ep_all <- grep("^tau_e__", names(par_b0), value = TRUE)
 ep_sel <- unlist(cfg$shocks_default$tesp$productos)
@@ -139,7 +140,7 @@ no_def <- setdiff(choques_cierre, names(choques_def))
 if (length(no_def)) stop("Choques no definidos: ", paste(no_def, collapse = ", "))
 
 # Instrumentos para la variacion de la recaudacion por impuesto (pp del PIB base)
-imp_cierre <- intersect(c("VAT", "TADIC", "FIRMTAX", "PITAX", "TIA", "TPROD", "TESP", "TARANCEL"),
+imp_cierre <- intersect(c("VAT", "VAT_hog", "VAT_gob", "VAT_inv", "VAT_int", "TADIC", "FIRMTAX", "PITAX", "TIA", "TPROD", "TESP", "TARANCEL"),
                         names(res_base))
 
 # Ahorro publico real de la base (IPC = numerario): objetivo de las reglas fiscales
